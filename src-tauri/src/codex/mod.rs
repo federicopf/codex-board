@@ -195,7 +195,7 @@ fn read_rollout_page(path: &Path, before: Option<usize>, limit: usize) -> std::i
         if need_active_turn && active_turn.is_none() {
             match event_type {
                 "task_started" | "turn_started" => active_turn = Some(payload["turn_id"].as_str().map(str::to_owned)),
-                "task_complete" | "turn_completed" => active_turn = Some(None),
+                "task_complete" | "turn_completed" | "turn_aborted" | "task_aborted" | "turn_interrupted" | "task_interrupted" => active_turn = Some(None),
                 _ => {}
             }
         }
@@ -841,6 +841,20 @@ mod tests {
         assert_eq!(older[0]["item"]["type"], "userMessage");
         assert_eq!(older[0]["item"]["content"][0]["text"], "hello");
 
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn interrupted_rollout_turn_is_not_reported_as_active() {
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("codex-board-interrupted-rollout-{stamp}.jsonl"));
+        let content = concat!(
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_started\",\"turn_id\":\"t1\"}}\n",
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"turn_aborted\",\"turn_id\":\"t1\"}}\n"
+        );
+        std::fs::write(&path, content).unwrap();
+        let (_, _, _, active) = read_rollout_page(&path, None, 10).unwrap();
+        assert_eq!(active, None);
         std::fs::remove_file(path).unwrap();
     }
 }
