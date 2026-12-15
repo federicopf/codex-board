@@ -133,11 +133,15 @@ impl NotificationStore {
     pub async fn list(&self) -> Vec<BoardNotification> {
         self.items.lock().await.clone()
     }
-    pub async fn mark_read(&self, id: Option<&str>) -> Result<(), String> {
+    pub async fn mark_read(&self, id: Option<&str>, thread_id: Option<&str>) -> Result<(), String> {
         let mut items = self.items.lock().await;
         for item in items
             .iter_mut()
-            .filter(|item| id.is_none() || Some(item.id.as_str()) == id)
+            .filter(|item| match (id, thread_id) {
+                (Some(id), _) => item.id == id,
+                (None, Some(thread_id)) => item.thread_id.as_deref() == Some(thread_id),
+                (None, None) => true,
+            })
         {
             item.read = true;
         }
@@ -288,6 +292,32 @@ fn random_id() -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn marking_a_thread_read_keeps_other_notifications_unread() {
+        let directory = std::env::temp_dir().join(format!("board-notification-read-{}", random_id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("notifications.json");
+        let notification = |id: &str, thread_id: Option<&str>| BoardNotification {
+            id: id.into(), kind: "done".into(), title: "Done".into(), message: "Done".into(),
+            thread_id: thread_id.map(str::to_owned), created_at: 0, read: false, automation: None,
+        };
+        let store = NotificationStore {
+            items: Mutex::new(vec![
+                notification("first", Some("chat-a")),
+                notification("second", Some("chat-a")),
+                notification("other", Some("chat-b")),
+                notification("global", None),
+            ]),
+            pending_automations: Mutex::new(HashMap::new()), path: path.clone(),
+        };
+        store.mark_read(None, Some("chat-a")).await.unwrap();
+        let items = store.list().await;
+        assert_eq!(items.iter().map(|item| item.read).collect::<Vec<_>>(), vec![true, true, false, false]);
+        let persisted: Vec<BoardNotification> = persistence::load_json_or_default(&path);
+        assert_eq!(persisted.iter().map(|item| item.read).collect::<Vec<_>>(), vec![true, true, false, false]);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
 
     #[test]
     fn completion_and_requests_become_actionable_notifications() {

@@ -36,7 +36,9 @@ export class BoardApi {
     if (!response.ok) {
       if (response.status === 413) throw new Error("Photos exceed the upload limit (32 MB on the updated PC). Choose fewer or smaller images.");
       const body = await response.json().catch(() => ({})) as { error?: string };
-      throw new Error(body.error || `Gateway returned ${response.status}`);
+      const error = new Error(body.error || `Gateway returned ${response.status}`) as Error & { status: number };
+      error.status = response.status;
+      throw error;
     }
     return response.status === 204 ? undefined as T : response.json() as Promise<T>;
   }
@@ -115,6 +117,14 @@ export class BoardApi {
   deleteAutomation(id: string) { return this.request<void>(`/v1/automations/${encodeURIComponent(id)}`, { method: "DELETE" }); }
   notifications() { return this.request<BoardNotification[]>("/v1/notifications"); }
   markNotificationsRead(id?: string) { return this.request<void>("/v1/notifications/read", { method: "POST", body: JSON.stringify({ id }) }); }
+  async markThreadNotificationsRead(threadId: string, unreadIds: string[]) {
+    try {
+      await this.request<void>(`/v1/notifications/threads/${encodeURIComponent(threadId)}/read`, { method: "POST" });
+    } catch (error) {
+      if ((error as Error & { status?: number }).status !== 404) throw error;
+      await Promise.all(unreadIds.map((id) => this.markNotificationsRead(id)));
+    }
+  }
   clearNotifications() { return this.request<void>("/v1/notifications", { method: "DELETE" }); }
 
   subscribe(onEvent: (event: CodexEvent) => void, onConnection: (connected: boolean) => void): () => void {

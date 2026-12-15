@@ -423,8 +423,9 @@ async fn list_notifications(
 async fn mark_notifications_read(
     store: tauri::State<'_, Arc<NotificationStore>>,
     id: Option<String>,
+    thread_id: Option<String>,
 ) -> Result<(), String> {
-    store.mark_read(id.as_deref()).await
+    store.mark_read(id.as_deref(), thread_id.as_deref()).await
 }
 #[tauri::command]
 async fn clear_notifications(

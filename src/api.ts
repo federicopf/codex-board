@@ -78,6 +78,7 @@ export async function setAutomationEnabled(id: string, enabled: boolean): Promis
 export async function deleteAutomation(id: string): Promise<boolean> { return invoke<boolean>("delete_automation", { id }); }
 export async function listNotifications(): Promise<BoardNotification[]> { return invoke("list_notifications"); }
 export async function markNotificationsRead(id?: string): Promise<void> { return invoke("mark_notifications_read", { id }); }
+export async function markThreadNotificationsRead(threadId: string): Promise<void> { return invoke("mark_notifications_read", { threadId }); }
 export async function clearNotifications(): Promise<void> { return invoke("clear_notifications"); }
 
 export function userFacingErrorMessage(message: string): string {

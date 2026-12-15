@@ -426,6 +426,7 @@ impl RemoteGateway {
                     get(list_notifications).delete(clear_notifications),
                 )
                 .route("/v1/notifications/read", post(mark_notifications_read))
+                .route("/v1/notifications/threads/{id}/read", post(mark_thread_notifications_read))
                 .route("/v1/events", get(events_socket))
                 .with_state(state);
             if let Err(error) = axum::serve(listener, app).await {
@@ -1507,8 +1508,19 @@ async fn mark_notifications_read(
     authorized(&headers, &state)?;
     state
         .notifications
-        .mark_read(body.id.as_deref())
+        .mark_read(body.id.as_deref(), None)
         .await
+        .map_err(|error| ApiError(StatusCode::INTERNAL_SERVER_ERROR, error))?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn mark_thread_notifications_read(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    AxumPath(thread_id): AxumPath<String>,
+) -> Result<StatusCode, ApiError> {
+    authorized(&headers, &state)?;
+    state.notifications.mark_read(None, Some(&thread_id)).await
         .map_err(|error| ApiError(StatusCode::INTERNAL_SERVER_ERROR, error))?;
     Ok(StatusCode::NO_CONTENT)
 }

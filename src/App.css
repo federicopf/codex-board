@@ -97,6 +97,7 @@ select { min-width: 180px; padding: 0 32px 0 11px; }
 .chat-item.has-copy:not(.user) .chat-item-text, .chat-item.has-copy .chat-item-title { padding-right: 38px; }
 .chat-item-copy { position: absolute; top: 6px; right: 6px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: 7px; color: var(--muted); background: var(--panel); opacity: 0; cursor: pointer; transition: opacity .15s ease, color .15s ease, background .15s ease; }
 .chat-item:hover .chat-item-copy, .chat-item:focus-within .chat-item-copy { opacity: 1; }
+@media (hover: none) { .chat-item-copy:not(:disabled) { opacity: 1; } }
 .chat-item-copy:hover:not(:disabled) { color: var(--accent); background: var(--panel); }
 .chat-item-copy:disabled { cursor: default; opacity: 0; }
 .chat-item-copy svg { width: 15px; height: 15px; }

@@ -7,7 +7,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import Markdown from "react-native-markdown-display";
+import Markdown, { type RenderRules } from "react-native-markdown-display";
 import {
   automationOutcome, automationEditFields, automationUpdateInput, automationDateTimeValue, automationIntervalMinutes, categoryFromTitle, displayTitle as formatTaskTitle, formatAutomationInterval, formatCodexDirectives, groupAutomationsByOwner, parsePairingPayload, projectSetupPreview, threadNameWithTitle, ThreadTurnSettingsSync,
   type Automation, type BoardConfig, type BoardNotification, type ProjectCustomer, type CreateAutomationInput, type JsonValue, type PairingCredential,
@@ -45,9 +45,15 @@ const visibleUserMessage = (value: string) => value.replace(/\n*<!-- codex-board
 interface ChatLine { id: string; role: "user" | "assistant" | "image"; text: string; imagePath?: string; }
 
 function ChatMessage({ line, api }: { line: ChatLine; api: BoardApi }) {
-  if (line.role === "image") return <View style={styles.bubble}><Text style={styles.bubbleLabel}>CODEX IMAGE</Text>{line.imagePath ? <Image source={api.imageSource(line.imagePath)} style={styles.generatedImage} resizeMode="contain" /> : <Text style={styles.bubbleText}>Generated image is unavailable.</Text>}{line.text ? <Text style={styles.imageCaption}>{line.text}</Text> : null}</View>;
-  return <View style={[styles.bubble,styles[`bubble_${line.role}`]]}>{line.role==="assistant"&&<Text style={styles.bubbleLabel}>CODEX</Text>}{line.role==="assistant"?<Markdown style={markdownStyles}>{formatCodexDirectives(line.text || "…")}</Markdown>:<Text style={[styles.bubbleText,styles.userText]}>{line.text || "…"}</Text>}</View>;
+  if (line.role === "image") return <View style={styles.bubble}><Text style={styles.bubbleLabel}>CODEX IMAGE</Text>{line.imagePath ? <Image source={api.imageSource(line.imagePath)} style={styles.generatedImage} resizeMode="contain" /> : <Text style={styles.bubbleText}>Generated image is unavailable.</Text>}{line.text ? <Text selectable style={styles.imageCaption}>{line.text}</Text> : null}</View>;
+  return <View style={[styles.bubble,styles[`bubble_${line.role}`]]}>{line.role==="assistant"&&<Text style={styles.bubbleLabel}>CODEX</Text>}{line.role==="assistant"?<Markdown style={markdownStyles} rules={selectableMarkdownRules}>{formatCodexDirectives(line.text || "…")}</Markdown>:<Text selectable style={[styles.bubbleText,styles.userText]}>{line.text || "…"}</Text>}</View>;
 }
+
+const selectableMarkdownRules: RenderRules = {
+  textgroup: (node, children, _parent, styles) => <Text key={node.key} selectable style={styles.textgroup}>{children}</Text>,
+  code_block: (node, _children, _parent, styles, inheritedStyles) => <Text key={node.key} selectable style={[inheritedStyles, styles.code_block]}>{node.content.replace(/\n$/, "")}</Text>,
+  fence: (node, _children, _parent, styles, inheritedStyles) => <Text key={node.key} selectable style={[inheritedStyles, styles.fence]}>{node.content.replace(/\n$/, "")}</Text>,
+};
 
 const threadCache = new Map<string, JsonObject>();
 const threadWorkModes = new Map<string, "default" | "plan">();
@@ -985,12 +991,16 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
       for (const thread of mergedThreads) if (thread.cwd && !projects.some((cwd) => projectKey(cwd) === projectKey(thread.cwd))) projects.push(thread.cwd);
       const resolvedConfig = projects.length === (nextConfig.projects || []).length ? nextConfig : await api.updateBoard({ ...nextConfig, projects });
       preferences.receive(resolvedConfig);
-      setThreads(mergedThreads); setConfig(current=>current&&current.revision>resolvedConfig.revision?current:resolvedConfig); if (queueRevision.current === requestedQueueRevision) setQueues(nextQueues); setRequests(nextRequests); setAutomations(nextAutomations); setNotifications(nextNotifications);
+      const activeThreadId = selectedThreadIdRef.current;
+      const activeUnreadIds = activeThreadId ? nextNotifications.filter((item) => item.threadId === activeThreadId && !item.read).map((item) => item.id) : [];
+      if (activeThreadId && activeUnreadIds.length) void api.markThreadNotificationsRead(activeThreadId, activeUnreadIds).catch(() => {});
+      const visibleNotifications = activeUnreadIds.length ? nextNotifications.map((item) => item.threadId === activeThreadId ? { ...item, read: true } : item) : nextNotifications;
+      setThreads(mergedThreads); setConfig(current=>current&&current.revision>resolvedConfig.revision?current:resolvedConfig); if (queueRevision.current === requestedQueueRevision) setQueues(nextQueues); setRequests(nextRequests); setAutomations(nextAutomations); setNotifications(visibleNotifications);
       setConnectionError(null);
       setRateLimits(nextRateLimits);
       const known = notificationIds.current;
       if (known) {
-        const fresh = nextNotifications.find((item) => item.automation && !known.has(item.id));
+        const fresh = visibleNotifications.find((item) => item.automation && !known.has(item.id) && item.threadId !== activeThreadId);
         if (fresh) {
           setAutomationAlert(fresh);
           setTimeout(() => setAutomationAlert((current) => current?.id === fresh.id ? null : current), 10_000);
@@ -1173,6 +1183,13 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
   }
 
   function openThread(thread: ThreadDto, customerId?: string | null) {
+    selectedThreadIdRef.current = thread.id;
+    setAutomationAlert((current) => current?.threadId === thread.id ? null : current);
+    const unreadIds = notifications.filter((item) => item.threadId === thread.id && !item.read).map((item) => item.id);
+    if (unreadIds.length) {
+      setNotifications((current) => current.map((item) => item.threadId === thread.id ? { ...item, read: true } : item));
+      void api.markThreadNotificationsRead(thread.id, unreadIds).catch(() => {});
+    }
     selectProjectBoard(projectKey(thread.cwd));
     setSelectedCustomerId(customerId === undefined ? (config?.customers || []).find((customer) => customer.threadIds.includes(thread.id))?.id || null : customerId);
     setActiveCategory(categoryFromTitle(thread.name));
