@@ -80,7 +80,8 @@ Non leggere o includere in diff estesi salvo necessita esplicita:
 - Testo chat mobile: `apps/mobile/src/chatMessageText.ts` legge `AgentMessage.content[]` nel formato rollout corrente e conserva il fallback legacy `text`; `App.tsx` lo usa per messaggi utente e assistente. Regressione in `src/lib/mobileChatMessageText.test.ts`.
 - Selezione chat mobile: `ChatMessage` in `apps/mobile/App.tsx` imposta `selectable` sul testo utente e sui gruppi di testo e blocchi di codice prodotti da `react-native-markdown-display`; la selezione di una porzione dipende dal menu nativo Android/iOS e va verificata sul dispositivo.
 - Compatibilita OTA: `apps/mobile/src/api.ts` riconosce i gateway precedenti senza `turnSettings`, conserva le scelte sul telefono in SecureStore e permette di continuare col modello ereditato dalla conversazione. La sincronizzazione completa si attiva con desktop 0.2.8.
-- Link desktop: `src/MarkdownContent.tsx` rende cliccabili i path locali e gli indirizzi localhost nella chat; `open_external_url` in `src-tauri/src/lib.rs` apre gli URL web col browser Windows predefinito e mostra gli errori all'utente. Test mirati `src/MarkdownContent.test.tsx` e `src/MarkdownContent.links.test.tsx`.
+- Link desktop: `src/MarkdownContent.tsx` rende cliccabili i path locali e gli indirizzi localhost nella chat; i link `file://` passano a `open_local_path`, mentre `open_external_url` in `src-tauri/src/lib.rs` apre gli URL web col browser Windows predefinito. Test mirati `src/MarkdownContent.test.tsx` e `src/MarkdownContent.links.test.tsx`.
+- Link mobile: `apps/mobile/src/chatLinks.ts` configura il parser Markdown per gli URL web nel testo semplice e gestisce l'apertura tramite `Linking` con errori visibili; e usato nella chat e nel risultato delle automazioni. I percorsi file del PC richiedono l'app Windows.
 
 ### Shared protocol
 

@@ -14,6 +14,13 @@ it("opens a localhost address in the desktop browser command", () => {
   expect(invoke).toHaveBeenCalledWith("open_external_url", { url: "http://localhost:3000" });
 });
 
+it("opens a Windows file link as a local path", () => {
+  vi.mocked(invoke).mockResolvedValue(undefined);
+  render(<MarkdownContent>{"[Installer](file:///C:/Builds/Codex%20Board/setup.exe)"}</MarkdownContent>);
+  fireEvent.click(screen.getByRole("link", { name: "Installer" }));
+  expect(invoke).toHaveBeenCalledWith("open_local_path", { path: "C:\\Builds\\Codex Board\\setup.exe" });
+});
+
 it("shows the Windows open error instead of silently swallowing it", async () => {
   vi.mocked(invoke).mockRejectedValue("No browser is configured");
   render(<MarkdownContent>{"[Preview](http://localhost:3000)"}</MarkdownContent>);

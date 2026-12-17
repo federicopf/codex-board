@@ -18,6 +18,7 @@ import { ChatDraftStore } from "@codex-board/protocol";
 import { createMobileDrafts } from "./src/chatDrafts";
 import { readChatHistoryCache, writeChatHistoryCache } from "./src/chatHistoryCache";
 import { chatMessageText } from "./src/chatMessageText";
+import { chatMarkdownParser, openMobileChatLink } from "./src/chatLinks";
 import { activeTurnId, interruptCurrentTurn } from "./src/chatStop";
 import { reconcilePendingChatMessages, type PendingChatMessage } from "./src/chatPendingMessages";
 import { ChatKeyboardFrame } from "./src/ChatKeyboardFrame";
@@ -46,7 +47,7 @@ interface ChatLine { id: string; role: "user" | "assistant" | "image"; text: str
 
 function ChatMessage({ line, api }: { line: ChatLine; api: BoardApi }) {
   if (line.role === "image") return <View style={styles.bubble}><Text style={styles.bubbleLabel}>CODEX IMAGE</Text>{line.imagePath ? <Image source={api.imageSource(line.imagePath)} style={styles.generatedImage} resizeMode="contain" /> : <Text style={styles.bubbleText}>Generated image is unavailable.</Text>}{line.text ? <Text selectable style={styles.imageCaption}>{line.text}</Text> : null}</View>;
-  return <View style={[styles.bubble,styles[`bubble_${line.role}`]]}>{line.role==="assistant"&&<Text style={styles.bubbleLabel}>CODEX</Text>}{line.role==="assistant"?<Markdown style={markdownStyles} rules={selectableMarkdownRules}>{formatCodexDirectives(line.text || "…")}</Markdown>:<Text selectable style={[styles.bubbleText,styles.userText]}>{line.text || "…"}</Text>}</View>;
+  return <View style={[styles.bubble,styles[`bubble_${line.role}`]]}>{line.role==="assistant"&&<Text style={styles.bubbleLabel}>CODEX</Text>}{line.role==="assistant"?<Markdown style={markdownStyles} rules={selectableMarkdownRules} markdownit={chatMarkdownParser} onLinkPress={openMobileChatLink}>{formatCodexDirectives(line.text || "…")}</Markdown>:<Text selectable style={[styles.bubbleText,styles.userText]}>{line.text || "…"}</Text>}</View>;
 }
 
 const selectableMarkdownRules: RenderRules = {

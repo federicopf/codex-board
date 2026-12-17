@@ -84,13 +84,7 @@ export function MarkdownContent({ children }: { children: string }) {
     if (href.startsWith("file://")) {
       const localPath = fileUrlPath(href);
       if (!localPath) return;
-      if (!/^[A-Za-z]:\\/.test(localPath) && !localPath.startsWith("\\\\")) {
-        void invoke("open_local_path", { path: localPath }).catch((error: unknown) => {
-          setLinkError(error instanceof Error ? error.message : String(error));
-        });
-        return;
-      }
-      void invoke("open_external_url", { url: href }).catch((error: unknown) => {
+      void invoke("open_local_path", { path: localPath }).catch((error: unknown) => {
         setLinkError(error instanceof Error ? error.message : String(error));
       });
       return;

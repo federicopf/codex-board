@@ -6,6 +6,7 @@ import { colors, radius, shadows, spacing } from "./theme";
 import { MobileIcon } from "./MobileIcon";
 import { RetryAutomationAction } from "./RetryAutomationAction";
 import { projectKey } from "./projectOwnership";
+import { chatMarkdownParser, openMobileChatLink } from "./chatLinks";
 
 export function AutomationResultModal({ notification, threads, customers, projectNames, onClose, onOpenThread, onBackToList, onRetry }: {
   notification: BoardNotification;
@@ -42,7 +43,7 @@ export function AutomationResultModal({ notification, threads, customers, projec
           <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
             <View style={styles.reportSection}>
               <Text style={styles.sectionHeading}>SUMMARY</Text>
-              <Markdown style={markdownStyles}>{formatCodexDirectives(result.result)}</Markdown>
+              <Markdown style={markdownStyles} markdownit={chatMarkdownParser} onLinkPress={openMobileChatLink}>{formatCodexDirectives(result.result)}</Markdown>
             </View>
             <View style={[styles.reportSection, styles.noteworthySection]}>
               <Text style={styles.sectionHeading}>WORTH NOTING</Text>
