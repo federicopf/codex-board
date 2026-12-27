@@ -159,13 +159,6 @@ function isWorking(thread: ThreadDto): boolean {
   return string(object(thread.status).type) === "active";
 }
 
-function usageSnapshot(value: JsonValue | null): { used: number | null; resetsAt: number | null } {
-  const root = object(value || null);
-  const limits = object(root.rateLimits || value || null);
-  const primary = object(limits.primary);
-  return { used: typeof primary.usedPercent === "number" ? primary.usedPercent : null, resetsAt: typeof primary.resetsAt === "number" ? primary.resetsAt : null };
-}
-
 function projectLabel(cwd: string | null): string {
   const parts = (cwd || "Local project").split(/[\\/]/).filter(Boolean);
   return parts.at(-1) || "Local project";
@@ -1247,7 +1240,7 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
       archivedProjects={archivedProjects}
       totalCount={threads.filter((thread) => !archivedKeys.has(projectKey(thread.cwd))).length}
       lastProject={selectedProject}
-      usage={usageSnapshot(rateLimits)}
+      usage={rateLimits}
       onOpen={selectProjectBoard}
       onRename={(project)=>setRenamingProject(project)}
       onArchive={archiveProject}

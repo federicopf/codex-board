@@ -246,3 +246,21 @@ export function parsePairingPayload(value: string): PairingCredential {
 }
 export { ChatDraftStore, parseChatDraft } from "./chatDrafts";
 export type { ChatDraft, DraftAttachment, DraftSnapshot, DraftStorage } from "./chatDrafts";
+
+export function usageWindows(value: unknown) {
+  const record = (input: unknown) => input && typeof input === "object" && !Array.isArray(input)
+    ? input as Record<string, unknown> : {};
+  const limits = record(record(value).rateLimits ?? value);
+  return (["primary", "secondary"] as const).map((key) => {
+    const { usedPercent, resetsAt, windowDurationMins } = record(limits[key]);
+    const minutes = typeof windowDurationMins === "number" && windowDurationMins > 0
+      ? windowDurationMins : key === "primary" ? 300 : 10080;
+    const label = minutes === 10080 ? "Weekly limit"
+      : minutes % 60 === 0 ? (minutes / 60) + "-hour limit" : minutes + "-minute limit";
+    const remaining = typeof usedPercent === "number" && Number.isFinite(usedPercent)
+      ? Math.max(0, Math.min(100, 100 - usedPercent)) : null;
+    const reset = typeof resetsAt === "number" && resetsAt > 0
+      ? new Date(resetsAt * 1000).toLocaleString() : null;
+    return { key, label, remaining, reset };
+  });
+}

@@ -1,3 +1,4 @@
+import { usageWindows } from "@codex-board/protocol";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -176,17 +177,6 @@ export interface BoardWorkspaceProps {
   rateLimits: JsonValue | null;
 }
 
-function usageDetails(value: JsonValue | null): { used: number | null; resetsAt: number | null; plan: string | null } {
-  const root = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, JsonValue> : {};
-  const limits = root.rateLimits && typeof root.rateLimits === "object" && !Array.isArray(root.rateLimits) ? root.rateLimits as Record<string, JsonValue> : root;
-  const primary = limits.primary && typeof limits.primary === "object" && !Array.isArray(limits.primary) ? limits.primary as Record<string, JsonValue> : {};
-  return {
-    used: typeof primary.usedPercent === "number" ? primary.usedPercent : null,
-    resetsAt: typeof primary.resetsAt === "number" ? primary.resetsAt : null,
-    plan: typeof limits.planType === "string" ? limits.planType : null,
-  };
-}
-
 export function BoardWorkspace(props: BoardWorkspaceProps) {
   const [expandedProjects, setExpandedProjects] = useState<Set<string>>(() => props.project === ALL_PROJECTS ? new Set() : new Set([props.project]));
   const [archivedOpen, setArchivedOpen] = useState(false);
@@ -206,8 +196,7 @@ export function BoardWorkspace(props: BoardWorkspaceProps) {
   const projectLabel = props.project === ALL_PROJECTS ? "General" : props.projects.find((item) => item.key === props.project)?.label || "Project";
   const selectedCustomer = props.customers.find((customer) => customer.id === props.customerId);
   const unread = props.notifications.filter((item) => !item.read).length;
-  const usage = usageDetails(props.rateLimits);
-  const resetLabel = usage.resetsAt ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(usage.resetsAt * 1000)) : "Reset unavailable";
+  const usage = usageWindows(props.rateLimits);
 
   return (
     <main className="app-shell">
@@ -276,7 +265,18 @@ export function BoardWorkspace(props: BoardWorkspaceProps) {
         {props.section === "board" && props.project === ALL_PROJECTS && <nav className="general-tabs" aria-label="General views"><button type="button" className={props.generalView === "all" ? "active" : ""} aria-current={props.generalView === "all" ? "page" : undefined} onClick={() => props.onGeneralViewChange("all")}>All</button><button type="button" className={props.generalView === "favorites" ? "active" : ""} aria-current={props.generalView === "favorites" ? "page" : undefined} onClick={() => props.onGeneralViewChange("favorites")}><Icon name="star" /> Favorites</button></nav>}
         <div className="workspace-commandbar">
           <label className="search-control"><Icon name="search" /><input value={props.search} onChange={(event) => props.onSearchChange(event.target.value)} placeholder={props.section === "chats" ? "Search general chats…" : "Search tasks…"} />{props.search && <button type="button" aria-label="Clear search" onClick={() => props.onSearchChange("")}>×</button>}</label>
-          <div className="workspace-metrics"><span><strong>{props.visibleThreadCount}</strong> {props.section === "chats" ? "chats" : "tasks"}</span><span className={props.workingCount ? "live" : ""}><i /><strong>{props.workingCount}</strong> working</span><span className="usage-summary" title={usage.plan ? `Plan: ${usage.plan}` : "Codex account usage"}><strong>{usage.used === null ? "—" : `${usage.used}%`}</strong> used<small>{resetLabel}</small></span></div>
+          <div className="workspace-metrics"><span><strong>{props.visibleThreadCount}</strong> {props.section === "chats" ? "chats" : "tasks"}</span><span className={props.workingCount ? "live" : ""}><i /><strong>{props.workingCount}</strong> working</span><details className="usage-dropdown">
+              <summary>Usage{usage[0].remaining !== null && <strong> · {usage[0].remaining}% left</strong>}</summary>
+              <div className="usage-panel">
+                {usage.map(({ key, label, remaining, reset }) => (
+                  <section key={key}>
+                    <div className="usage-heading"><b>{label}</b><b>{remaining === null ? "Unavailable" : remaining + "% left"}</b></div>
+                    {remaining !== null && <progress aria-label={label + " remaining"} max={100} value={remaining} />}
+                    {reset && <small>Resets {reset}</small>}
+                  </section>
+                ))}
+              </div>
+            </details></div>
         </div>
 
         {props.displayedCategories.length === 0 ? (
