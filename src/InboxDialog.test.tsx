@@ -1,9 +1,17 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { InboxDialog } from "./InboxDialog";
 
+afterEach(cleanup);
+
 describe("InboxDialog", () => {
+  it("renders notifications as a page without a close overlay", () => {
+    render(<InboxDialog presentation="page" items={[]} onOpen={vi.fn()} onOpenResult={vi.fn()} onReadAll={vi.fn()} onClear={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByRole("region", { name: "Inbox" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Inbox" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
   it("keeps automation results in their own tab", () => {
     render(<InboxDialog
       items={[

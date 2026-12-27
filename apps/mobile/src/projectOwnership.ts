@@ -9,6 +9,10 @@ export function projectKey(cwd: string | null | undefined): string {
   return normalized || "/";
 }
 
+export function isGeneralChat(cwd: string | null | undefined, generalChatCwd: string | undefined): boolean {
+  return Boolean(generalChatCwd) && projectKey(cwd) === projectKey(generalChatCwd);
+}
+
 export function filterCustomerBoardThreads<T extends { id: string }>(threads: T[], customers: ProjectCustomer[], customerId: string | null): T[] {
   const selectedCustomer = customers.find((customer) => customer.id === customerId);
   return selectedCustomer

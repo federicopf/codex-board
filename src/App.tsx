@@ -48,6 +48,7 @@ import {
   customerFromDropId,
   THREAD_DRAG_PREFIX,
   ThreadDragOverlay,
+  type DesktopSection,
 } from "./BoardWorkspace";
 import { moveThread, toBoardThreads } from "./lib/board";
 import { loadApprovalMode, saveApprovalMode, type ApprovalMode } from "./lib/approvals";
@@ -77,7 +78,11 @@ const GENERAL_VIEW_KEY = "codex-board.general-view.v1";
 function App() {
   const [threads, setThreads] = useState<BoardThread[]>([]);
   const [project, setProject] = useState(() => localStorage.getItem(PROJECT_BOARD_KEY) || ALL_PROJECTS);
-  const [generalView, setGeneralView] = useState<"all" | "favorites">(() => localStorage.getItem(GENERAL_VIEW_KEY) === "favorites" ? "favorites" : "all");
+  const [generalView, setGeneralView] = useState<"all" | "favorites" | "chats">(() => {
+    const saved = localStorage.getItem(GENERAL_VIEW_KEY);
+    return saved === "favorites" || saved === "chats" ? saved : "all";
+  });
+  const [desktopSection, setDesktopSection] = useState<DesktopSection>(() => localStorage.getItem(GENERAL_VIEW_KEY) === "chats" ? "chats" : "board");
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
   const [customerId, setCustomerId] = useState<string | null>(() => localStorage.getItem(PROJECT_CUSTOMER_KEY));
   const [search, setSearch] = useState("");
@@ -97,12 +102,12 @@ function App() {
   const [forkBusy, setForkBusy] = useState(false);
   const [renamingThreadId, setRenamingThreadId] = useState<string | null>(null);
   const [remoteDialog, setRemoteDialog] = useState(false);
-  const [automationsDialog, setAutomationsDialog] = useState(false);
   const [automationRevision, setAutomationRevision] = useState(0);
   const [newTaskDialog, setNewTaskDialog] = useState(false);
   const [newProjectDialog, setNewProjectDialog] = useState(false);
   const [projectPaths, setProjectPaths] = useState<string[]>([]);
   const [projectNames, setProjectNames] = useState<Record<string, string>>({});
+  const [generalChatCwd, setGeneralChatCwd] = useState("");
   const [archivedProjectKeys, setArchivedProjectKeys] = useState<string[]>([]);
   const [renamingProjectKey, setRenamingProjectKey] = useState<string | null>(null);
   const [customers, setCustomers] = useState<ProjectCustomer[]>([]);
@@ -113,7 +118,6 @@ function App() {
   const [notifications, setNotifications] = useState<BoardNotification[]>([]);
   const [automationAlerts, setAutomationAlerts] = useState<BoardNotification[]>([]);
   const [resultNotification, setResultNotification] = useState<BoardNotification | null>(null);
-  const [inboxOpen, setInboxOpen] = useState(false);
   const [inboxInitialTab, setInboxInitialTab] = useState<"notifications" | "automations">("notifications");
   const [categoryBusy, setCategoryBusy] = useState(false);
   const [archiveDialog, setArchiveDialog] = useState<ArchiveDialogState | null>(null);
@@ -136,6 +140,7 @@ function App() {
   const approvalModeRef = useRef(approvalMode);
   const projectPathsRef = useRef(projectPaths);
   const projectNamesRef = useRef(projectNames);
+  const generalChatCwdRef = useRef(generalChatCwd);
   const customersRef = useRef(customers);
   const boardConfigReady = useRef(false);
   const notificationIdsRef = useRef<Set<string> | null>(null);
@@ -154,7 +159,7 @@ function App() {
     try {
       const [result, serverQueues] = await Promise.all([listThreads(), getMessageQueues()]);
       if (request !== refreshRequest.current) return;
-      const fetchedThreads = toBoardThreads(result, projectNamesRef.current);
+      const fetchedThreads = toBoardThreads(result, projectNamesRef.current, generalChatCwdRef.current);
       const fetchedIds = new Set(fetchedThreads.map((thread) => thread.id));
       for (const [id, thread] of pendingThreadIdsRef.current) {
         if (fetchedIds.has(id)) pendingThreadIdsRef.current.delete(id);
@@ -201,7 +206,7 @@ function App() {
       const categories = config.categories.length ? config.categories : localCategories;
       const projects = [...(config.projects || [])];
       const savedCustomers = config.customers || [];
-      for (const thread of threadsRef.current) if (thread.cwd && !projects.some((cwd) => cwd.toLocaleLowerCase() === thread.cwd!.toLocaleLowerCase())) projects.push(thread.cwd);
+      for (const thread of threadsRef.current) if (thread.cwd && !sameProjectPath(thread.cwd, config.generalChatCwd) && !projects.some((cwd) => cwd.toLocaleLowerCase() === thread.cwd!.toLocaleLowerCase())) projects.push(thread.cwd);
       const mode = config.revision > 0 ? config.approvalMode : loadApprovalMode();
       const localTurnSettings: TurnSettings = {
         model: localStorage.getItem("codex-board.model") || undefined,
@@ -221,6 +226,9 @@ function App() {
       }
       if (cancelled) return;
       setCategoryOrder(categories);
+      generalChatCwdRef.current = config.generalChatCwd || "";
+      setGeneralChatCwd(generalChatCwdRef.current);
+      setThreads((current) => toBoardThreads(current, config.projectNames || {}, generalChatCwdRef.current));
       projectPathsRef.current = projects;
       projectNamesRef.current = config.projectNames || {};
       customersRef.current = savedCustomers;
@@ -344,7 +352,9 @@ function App() {
             setProjectNames(nextProjectNames);
             setArchivedProjectKeys(Array.isArray(config.archivedProjects) ? config.archivedProjects.filter((key): key is string => typeof key === "string") : []);
             setFavoriteIds(new Set(Array.isArray(config.favoriteThreadIds) ? config.favoriteThreadIds.filter((id): id is string => typeof id === "string") : []));
-            setThreads((current) => toBoardThreads(current, nextProjectNames));
+            generalChatCwdRef.current = typeof config.generalChatCwd === "string" ? config.generalChatCwd : generalChatCwdRef.current;
+            setGeneralChatCwd(generalChatCwdRef.current);
+            setThreads((current) => toBoardThreads(current, nextProjectNames, generalChatCwdRef.current));
             setProjectPaths(nextProjects);
             setCategoryOrder(nextCategories);
             setApprovalMode(nextMode);
@@ -392,21 +402,21 @@ function App() {
       cwd,
       updatedAt,
     }));
-    return projectOptions(buildProjectMap(raw, projectPaths, projectNames));
-  }, [projectPaths, projectNames, threads]);
+    return projectOptions(buildProjectMap(raw.filter((thread) => !sameProjectPath(thread.cwd, generalChatCwd)), projectPaths.filter((cwd) => !sameProjectPath(cwd, generalChatCwd)), projectNames));
+  }, [projectPaths, projectNames, threads, generalChatCwd]);
   const archivedProjectSet = useMemo(() => new Set(archivedProjectKeys.map(normalizeProjectPath)), [archivedProjectKeys]);
   const projects = useMemo(() => allProjects.filter((item) => !archivedProjectSet.has(item.key)), [allProjects, archivedProjectSet]);
   const archivedProjects = useMemo(() => allProjects.filter((item) => archivedProjectSet.has(item.key)), [allProjects, archivedProjectSet]);
 
   useEffect(() => {
-    const discovered = threads.flatMap((thread) => thread.cwd ? [thread.cwd] : []);
+    const discovered = threads.flatMap((thread) => thread.cwd && !sameProjectPath(thread.cwd, generalChatCwd) ? [thread.cwd] : []);
     const next = [...projectPaths];
     for (const cwd of discovered) if (!next.some((item) => item.toLocaleLowerCase() === cwd.toLocaleLowerCase())) next.push(cwd);
     if (next.length !== projectPaths.length) {
       setProjectPaths(next);
       persistBoardConfig(categoryOrder, approvalModeRef.current, next);
     }
-  }, [categoryOrder, persistBoardConfig, projectPaths, threads]);
+  }, [categoryOrder, persistBoardConfig, projectPaths, threads, generalChatCwd]);
 
   useEffect(() => {
     if (!loading && project !== ALL_PROJECTS && !projects.some(({ key }) => key === project)) {
@@ -431,6 +441,7 @@ function App() {
     setProjectPaths(next);
     setNewProjectDialog(false);
     selectProjectBoard(buildProjectMap([], [cwd]).keys().next().value || ALL_PROJECTS);
+    setDesktopSection("board");
     if (openChat) setNewTaskDialog(true);
   }
 
@@ -441,7 +452,7 @@ function App() {
     const names = saved.projectNames || {};
     projectNamesRef.current = names;
     setProjectNames(names);
-    setThreads((current) => toBoardThreads(current, names));
+    setThreads((current) => toBoardThreads(current, names, generalChatCwdRef.current));
   }
 
   async function setProjectArchived(projectKey: string, archived: boolean) {
@@ -498,14 +509,39 @@ function App() {
 
   const projectThreads = useMemo(() => project === ALL_PROJECTS ? threads.filter((item) => !archivedProjectSet.has(item.projectKey)) : threads.filter((item) => item.projectKey === project), [project, threads, archivedProjectSet]);
   const visibleThreads = useMemo(() => {
-    if (project === ALL_PROJECTS) return generalView === "favorites" ? projectThreads.filter((thread) => favoriteIds.has(thread.id)) : projectThreads;
+    if (project === ALL_PROJECTS) return generalView === "favorites" ? projectThreads.filter((thread) => favoriteIds.has(thread.id)) : generalView === "chats" ? projectThreads.filter((thread) => sameProjectPath(thread.cwd, generalChatCwd)) : projectThreads;
     const customer = customers.find((item) => item.id === customerId);
     return customer ? projectThreads.filter((thread) => customer.threadIds.includes(thread.id)) : projectThreads.filter((thread) => !customers.some((item) => item.threadIds.includes(thread.id)));
-  }, [project, projectThreads, customerId, customers, generalView, favoriteIds]);
+  }, [project, projectThreads, customerId, customers, generalView, favoriteIds, generalChatCwd]);
 
-  function changeGeneralView(view: "all" | "favorites") {
+  function changeGeneralView(view: "all" | "favorites" | "chats") {
     setGeneralView(view);
     localStorage.setItem(GENERAL_VIEW_KEY, view);
+  }
+
+  function showBoard() {
+    setDesktopSection("board");
+    if (generalView === "chats") changeGeneralView("all");
+  }
+
+  function showGeneralChats() {
+    selectProjectBoard(ALL_PROJECTS);
+    changeGeneralView("chats");
+    setDesktopSection("chats");
+  }
+
+  function showThreadLocation(threadId: string) {
+    const thread = threadsRef.current.find((item) => item.id === threadId);
+    if (thread && sameProjectPath(thread.cwd, generalChatCwdRef.current)) {
+      showGeneralChats();
+    } else {
+      showBoard();
+      if (thread) {
+        const owner = customersRef.current.find((customer) => customer.threadIds.includes(threadId));
+        if (owner) selectCustomerBoard(thread.projectKey, owner.id);
+        else selectProjectBoard(thread.projectKey);
+      }
+    }
   }
 
   async function toggleFavorite(threadId: string, favorite: boolean) {
@@ -554,10 +590,10 @@ function App() {
   const renamingThread = threads.find((thread) => thread.id === renamingThreadId) ?? null;
 
   function retainCreatedThread(created: ThreadDto) {
-    const retained = toBoardThreads([...threadsRef.current.filter((thread) => thread.id !== created.id), created], projectNamesRef.current).find((thread) => thread.id === created.id);
+    const retained = toBoardThreads([...threadsRef.current.filter((thread) => thread.id !== created.id), created], projectNamesRef.current, generalChatCwdRef.current).find((thread) => thread.id === created.id);
     if (!retained) return;
     pendingThreadIdsRef.current.set(created.id, retained);
-    setThreads((current) => toBoardThreads([...current.filter((thread) => thread.id !== created.id), created], projectNamesRef.current));
+    setThreads((current) => toBoardThreads([...current.filter((thread) => thread.id !== created.id), created], projectNamesRef.current, generalChatCwdRef.current));
     setChatThreadId(created.id);
   }
   function archiveConversation(threadId: string) {
@@ -607,7 +643,7 @@ function App() {
     if (!renamingThread) return;
     const latest = await loadThread(renamingThread.id);
     const confirmed = await renameThread(renamingThread.id, threadNameWithTitle(latest.name || null, latest.preview || null, title));
-    setThreads((current) => toBoardThreads(current.map((thread) => thread.id === confirmed.id ? confirmed : thread), projectNamesRef.current));
+    setThreads((current) => toBoardThreads(current.map((thread) => thread.id === confirmed.id ? confirmed : thread), projectNamesRef.current, generalChatCwdRef.current));
   }
 
   async function createFork(category: string, title: string, lastTurnId: string | null) {
@@ -832,6 +868,10 @@ function App() {
     }} onDragStart={handleDragStart} onDragEnd={(event) => void handleDragEnd(event)}>
       <SortableContext items={displayedCategories.map(categoryDragId)} strategy={horizontalListSortingStrategy}>
         <BoardWorkspace
+          section={desktopSection}
+          onBoard={showBoard}
+          onGeneralChats={showGeneralChats}
+          pageContent={desktopSection === "automations" ? <AutomationsDialog presentation="page" revision={automationRevision} threads={threads} customers={customers} categories={categories} onClose={showBoard} /> : desktopSection === "inbox" ? <InboxDialog key={inboxInitialTab} presentation="page" items={notifications} threads={threads} customers={customers} initialTab={inboxInitialTab} onClose={showBoard} onReadAll={()=>void markNotificationsRead().then(()=>listNotifications().then(setNotifications))} onClear={()=>void clearNotifications().then(()=>setNotifications([]))} onOpenResult={(item)=>{setResultNotification(item);if(!item.read)void markNotificationsRead(item.id);}} onOpen={(threadId)=>{showThreadLocation(threadId);setChatThreadId(threadId);void markThreadNotificationsRead(threadId);setNotifications(current=>current.map(item=>item.threadId===threadId?{...item,read:true}:item));}} /> : null}
           project={project}
           generalView={generalView}
           favoriteIds={favoriteIds}
@@ -851,7 +891,7 @@ function App() {
           notifications={notifications}
           refreshing={refreshing}
           rateLimits={rateLimits}
-          onProjectChange={selectProjectBoard}
+          onProjectChange={(key) => { selectProjectBoard(key); showBoard(); }}
           onGeneralViewChange={changeGeneralView}
           onToggleFavorite={(threadId, favorite) => void toggleFavorite(threadId, favorite)}
           onCustomerChange={selectCustomerBoard}
@@ -860,12 +900,12 @@ function App() {
           onSearchChange={setSearch}
           onRefresh={() => void refresh(true)}
           onCategories={() => setCategoryManager(true)}
-          onAutomations={() => setAutomationsDialog(true)}
+          onAutomations={() => setDesktopSection("automations")}
           onNewTask={() => setNewTaskDialog(true)}
           onNewProject={() => setNewProjectDialog(true)}
           onSettings={() => setSettingsOpen(true)}
           onGuide={() => setProductTour(true)}
-          onInbox={() => { setInboxInitialTab("notifications"); setInboxOpen(true); }}
+          onInbox={() => { setInboxInitialTab("notifications"); setDesktopSection("inbox"); }}
           onRemote={() => setRemoteDialog(true)}
           onOpen={setChatThreadId}
           onMove={setMovingThreadId}
@@ -885,6 +925,7 @@ function App() {
       {chatThread && (
         <ChatPanel
           thread={chatThread}
+          isGeneralChat={sameProjectPath(chatThread.cwd, generalChatCwd)}
           events={events}
           queuedMessages={queues[chatThread.id] || []}
           working={workingIds.has(chatThread.id)}
@@ -917,14 +958,12 @@ function App() {
       {renamingThread && <RenameThreadDialog key={renamingThread.id} thread={renamingThread} onClose={()=>setRenamingThreadId(null)} onRename={renameConversation}/>}
       {settingsOpen && <BoardSettingsDialog approvalMode={approvalMode} onApprovalMode={setApprovalMode} onClose={() => setSettingsOpen(false)} />}
       {remoteDialog && <RemoteDialog onClose={() => setRemoteDialog(false)} />}
-      {automationsDialog && <AutomationsDialog revision={automationRevision} threads={threads} customers={customers} categories={categories} onClose={() => setAutomationsDialog(false)} />}
-      {newTaskDialog && <NewTaskDialog threads={threads} projects={projects.filter((item) => item.cwd)} categories={categories} defaultProjectKey={project === ALL_PROJECTS ? undefined : project} defaultModel={turnPreferences.getSnapshot().settings.model || ""} onClose={() => setNewTaskDialog(false)} onCreate={async (cwd, category, title, prompt, imageUrls, model) => { const created = await createThread(cwd, category, title, prompt, imageUrls, model); if (customerId) assignThreadToCustomer(created.id, customerId); retainCreatedThread(created); setNewTaskDialog(false); void refresh(true); }} />}
+      {newTaskDialog && <NewTaskDialog threads={threads} projects={projects.filter((item) => item.cwd)} categories={categories} defaultProjectKey={desktopSection === "board" && project !== ALL_PROJECTS ? project : undefined} defaultGeneralChat={desktopSection === "chats"} generalChatCwd={generalChatCwd} defaultModel={turnPreferences.getSnapshot().settings.model || ""} onClose={() => setNewTaskDialog(false)} onCreate={async (cwd, category, title, prompt, imageUrls, model) => { const created = await createThread(cwd, category, title, prompt, imageUrls, model); if (!cwd) showGeneralChats(); else { showBoard(); if (customerId && sameProjectPath(cwd, customers.find((item) => item.id === customerId)?.projectCwd)) assignThreadToCustomer(created.id, customerId); } retainCreatedThread(created); setNewTaskDialog(false); void refresh(true); }} />}
       {newProjectDialog && <NewProjectDialog existingPaths={projectPaths} onClose={() => setNewProjectDialog(false)} onCreate={createProject} />}
       {renamingProjectKey && allProjects.find((item) => item.key === renamingProjectKey) && <RenameProjectDialog key={renamingProjectKey} project={allProjects.find((item) => item.key === renamingProjectKey)!} onClose={() => setRenamingProjectKey(null)} onRename={(name) => renameProject(renamingProjectKey, name)} />}
       {newCustomerProjectKey && <NewCustomerDialog projectLabel={projects.find((item) => item.key === newCustomerProjectKey)?.label || "Project"} existingNames={customers.filter((customer) => customer.projectCwd.replaceAll("\\", "/").toLocaleLowerCase() === (projects.find((item) => item.key === newCustomerProjectKey)?.cwd || "").replaceAll("\\", "/").toLocaleLowerCase()).map((customer) => customer.name)} onClose={() => setNewCustomerProjectKey(null)} onCreate={createCustomer} />}
       {productTour && <ProductTour onClose={() => { localStorage.setItem("codex-board.tour.v1", "done"); setProductTour(false); }} />}
-      {inboxOpen && <InboxDialog items={notifications} threads={threads} customers={customers} initialTab={inboxInitialTab} onClose={()=>setInboxOpen(false)} onReadAll={()=>void markNotificationsRead().then(()=>listNotifications().then(setNotifications))} onClear={()=>void clearNotifications().then(()=>setNotifications([]))} onOpenResult={(item)=>{setInboxOpen(false);setResultNotification(item);if(!item.read)void markNotificationsRead(item.id);}} onOpen={(threadId)=>{setInboxOpen(false);setChatThreadId(threadId);void markThreadNotificationsRead(threadId);setNotifications(current=>current.map(item=>item.threadId===threadId?{...item,read:true}:item));}} />}
-      {resultNotification && <AutomationResultDialog notification={resultNotification} threads={threads} customers={customers} onClose={()=>setResultNotification(null)} onBackToList={()=>{setResultNotification(null);setInboxInitialTab("automations");setInboxOpen(true);}} onOpenThread={(threadId)=>{setResultNotification(null);setChatThreadId(threadId);}} />}
+      {resultNotification && <AutomationResultDialog notification={resultNotification} threads={threads} customers={customers} onClose={()=>setResultNotification(null)} onBackToList={()=>{setResultNotification(null);setInboxInitialTab("automations");setDesktopSection("inbox");}} onOpenThread={(threadId)=>{setResultNotification(null);showThreadLocation(threadId);setChatThreadId(threadId);}} />}
       {archiveDialog && <ConfirmArchiveDialog title={archiveDialog.kind === "thread" ? "Archive “" + archiveDialog.title + "”?" : "Remove project “" + archiveDialog.title + "”?"} description={archiveDialog.kind === "thread" ? "This removes the conversation from the active board while keeping its history safely in Codex archives." : "This removes the project and its customers from the board, and archives " + archiveDialog.threadIds.length + " conversation" + (archiveDialog.threadIds.length === 1 ? "" : "s") + ". Files on disk and archived chat history are kept."} confirmLabel={archiveDialog.kind === "thread" ? "Archive conversation" : "Remove project"} busy={archiveBusy} onCancel={() => { if (!archiveBusy) setArchiveDialog(null); }} onConfirm={() => void confirmArchive()} />}
       {customerToDelete && <ConfirmArchiveDialog title={`Delete customer “${customerToDelete.name}”?`} description="Assigned conversations will return to the project board. Their conversation history will not be deleted." confirmLabel="Delete customer" busyLabel="Deleting…" busy={customerDeleteBusy} onCancel={() => { if (!customerDeleteBusy) setCustomerToDelete(null); }} onConfirm={() => void confirmDeleteCustomer()} />}
       <aside className="toast-stack" aria-live="polite">

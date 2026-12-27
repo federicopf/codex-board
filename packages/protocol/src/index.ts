@@ -15,6 +15,7 @@ export interface ThreadDto {
 export interface BoardConfig {
   categories: string[];
   projects: string[];
+  generalChatCwd?: string;
   archivedProjects?: string[];
   projectNames?: Record<string, string>;
   customers?: ProjectCustomer[];

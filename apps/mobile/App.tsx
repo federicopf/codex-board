@@ -33,7 +33,7 @@ import { ProjectHome } from "./src/ProjectHome";
 import { colors } from "./src/theme";
 import { MobileNavigation } from "./src/MobileNavigation";
 import { MobileActionSheet } from "./src/MobileActionSheet";
-import { customerBoardCounts, filterCustomerBoardThreads, projectKey } from "./src/projectOwnership";
+import { customerBoardCounts, filterCustomerBoardThreads, isGeneralChat, projectKey } from "./src/projectOwnership";
 
 const displayTitle = (name?: string | null, preview?: string | null) => formatTaskTitle(name ?? null, preview ?? null);
 
@@ -173,7 +173,9 @@ function projectLabel(cwd: string | null): string {
 
 const ALL_PROJECTS = "__all_projects__";
 
-function projectBoards(threads: ThreadDto[], registeredProjects: string[] = [], projectNames: Record<string, string> = {}): { key: string; label: string; cwd: string; count: number }[] {
+function projectBoards(threads: ThreadDto[], registeredProjects: string[] = [], projectNames: Record<string, string> = {}, generalChatCwd = ""): { key: string; label: string; cwd: string; count: number }[] {
+  threads = threads.filter((thread) => !isGeneralChat(thread.cwd, generalChatCwd));
+  registeredProjects = registeredProjects.filter((cwd) => !isGeneralChat(cwd, generalChatCwd));
   const threadCounts = new Map<string, number>();
   for (const thread of threads) {
     const key = projectKey(thread.cwd);
@@ -665,10 +667,10 @@ function MoveDialog({ thread, categories, api, onClose, onMoved }: { thread: Thr
   return <Modal transparent animationType="fade" onRequestClose={() => { if (!busy) onClose(); }}><View style={styles.modalBackdrop}><Pressable disabled={busy} style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close move task dialog"/><View style={styles.moveDialog}><View style={styles.sheetHandle} /><Text style={styles.moveEyebrow}>MOVE TASK</Text><Text style={styles.moveTitle} numberOfLines={2}>{displayTitle(thread.name, thread.preview)}</Text><Text style={styles.moveSubtitle}>Choose the next board stage.</Text><ScrollView style={styles.moveOptions}>{categories.map((category) => { const selected = category === current; return <Pressable key={category} disabled={busy || selected} style={[styles.moveOption, selected && styles.moveOptionSelected]} onPress={() => void move(category)}><View style={[styles.categoryDot, selected && styles.categoryDotSelected]} /><Text style={[styles.moveOptionText, selected && styles.moveOptionTextSelected]}>{category}</Text>{selected ? <Text style={styles.currentLabel}>CURRENT</Text> : <MobileIcon name="chevron-right" size={18} color={colors.textMuted}/>}</Pressable>; })}</ScrollView><Pressable style={styles.moveCancel} onPress={onClose}><Text style={styles.moveCancelText}>Cancel</Text></Pressable></View></View></Modal>;
 }
 
-function NewTaskModal({ api, threads, projects, projectNames, archivedProjects, categories, defaultProjectKey, defaultModel, onClose, onCreated }: { api: BoardApi; threads: ThreadDto[]; projects: string[]; projectNames: Record<string, string>; archivedProjects: string[]; categories: string[]; defaultProjectKey?: string; defaultModel: string; onClose: () => void; onCreated: (thread: ThreadDto) => void }) {
+function NewTaskModal({ api, threads, projects, projectNames, generalChatCwd, archivedProjects, categories, defaultProjectKey, defaultGeneralChat, defaultModel, onClose, onCreated }: { api: BoardApi; threads: ThreadDto[]; projects: string[]; projectNames: Record<string, string>; generalChatCwd: string; archivedProjects: string[]; categories: string[]; defaultProjectKey?: string; defaultGeneralChat: boolean; defaultModel: string; onClose: () => void; onCreated: (thread: ThreadDto) => void }) {
   const archivedKeys = new Set(archivedProjects.map(projectKey));
-  const choices = projectBoards(threads, projects, projectNames).filter((project) => project.key !== "__local__" && !archivedKeys.has(project.key));
-  const [cwd, setCwd] = useState(choices.find((project) => project.key === defaultProjectKey)?.cwd || choices[0]?.cwd || ""); const [category, setCategory] = useState(categories[0] || "Uncategorized"); const [title, setTitle] = useState(""); const [prompt, setPrompt] = useState(""); const [busy, setBusy] = useState(false);
+  const choices = projectBoards(threads, projects, projectNames, generalChatCwd).filter((project) => project.key !== "__local__" && !archivedKeys.has(project.key));
+  const [cwd, setCwd] = useState(defaultGeneralChat ? "" : choices.find((project) => project.key === defaultProjectKey)?.cwd || choices[0]?.cwd || ""); const [category, setCategory] = useState(categories[0] || "Uncategorized"); const [title, setTitle] = useState(""); const [prompt, setPrompt] = useState(""); const [busy, setBusy] = useState(false);
   const [model, setModel] = useState(defaultModel);
   const [models, setModels] = useState<Array<{ id: string; name: string }>>([]);
   const [modelError, setModelError] = useState<string | null>(null);
@@ -691,14 +693,18 @@ function NewTaskModal({ api, threads, projects, projectNames, archivedProjects, 
     } catch (error) { Alert.alert("Could not attach images", error instanceof Error ? error.message : String(error)); }
     finally { setUploading(false); }
   }
-  async function create() { if (!model) { Alert.alert("Choose a model", "Select a model before creating the chat."); return; } setBusy(true); try { const created = await api.createThread({ cwd, category, title: title.trim(), prompt: prompt.trim(), imageUrls: attachments.map((attachment) => attachment.dataUrl), model }); onCreated(created); } catch (error) { Alert.alert("Could not create task", error instanceof Error ? error.message : String(error)); } finally { setBusy(false); } }
-  return <Modal animationType="slide" onRequestClose={onClose}><SafeAreaView style={styles.page}><View style={styles.header}><Pressable accessibilityRole="button" accessibilityLabel="Cancel new task" style={styles.chatBackButton} onPress={onClose}><MobileIcon name="x" size={24} color={colors.text}/></Pressable><View style={styles.headerCopy}><Text style={styles.headerTitle}>New Codex task</Text><Text style={styles.headerMeta}>Create and start directly from mobile</Text></View></View><ScrollView contentContainerStyle={styles.newTaskMobile}><Text style={styles.fieldLabel}>PROJECT</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.miniChoices}>{choices.map((project) => <Pressable key={project.cwd} style={[styles.miniChoice, project.cwd === cwd && styles.miniChoiceActive]} onPress={() => setCwd(project.cwd)}><Text style={[styles.miniChoiceText, project.cwd === cwd && styles.miniChoiceTextActive]}>{project.label}</Text></Pressable>)}</ScrollView><Text style={styles.fieldLabel}>CATEGORY</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.miniChoices}>{categories.map((item) => <Pressable key={item} style={[styles.miniChoice, item === category && styles.miniChoiceActive]} onPress={() => setCategory(item)}><Text style={[styles.miniChoiceText, item === category && styles.miniChoiceTextActive]}>{item}</Text></Pressable>)}</ScrollView><Text style={styles.fieldLabel}>TITLE</Text><TextInput style={styles.smallInput} value={title} onChangeText={setTitle} placeholder="What are we building?" returnKeyType="next" /><Text style={styles.fieldLabel}>FIRST MESSAGE</Text><TextInput style={[styles.smallInput, styles.newTaskPrompt]} value={prompt} onChangeText={setPrompt} multiline blurOnSubmit returnKeyType="send" onSubmitEditing={() => { if (!busy && cwd && title.trim() && prompt.trim()) void create(); }} placeholder="Describe what Codex should do…" />
+  async function create() { if (!model) { Alert.alert("Choose a model", "Select a model before creating the chat."); return; } setBusy(true); try { const created = await api.createThread({ cwd, category: cwd ? category : "Uncategorized", title: title.trim(), prompt: prompt.trim(), imageUrls: attachments.map((attachment) => attachment.dataUrl), model }); onCreated(created); } catch (error) { Alert.alert("Could not create chat", error instanceof Error ? error.message : String(error)); } finally { setBusy(false); } }
+  return <Modal animationType="slide" onRequestClose={onClose}><SafeAreaView style={styles.page}><View style={styles.header}><Pressable accessibilityRole="button" accessibilityLabel="Cancel new chat" style={styles.chatBackButton} onPress={onClose}><MobileIcon name="x" size={24} color={colors.text}/></Pressable><View style={styles.headerCopy}><Text style={styles.headerTitle}>{cwd ? "New Codex task" : "New general chat"}</Text><Text style={styles.headerMeta}>Create and start directly from mobile</Text></View></View><ScrollView contentContainerStyle={styles.newTaskMobile}>
+    <Text style={styles.fieldLabel}>WORKSPACE</Text>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.miniChoices}><Pressable style={[styles.miniChoice, !cwd && styles.miniChoiceActive]} onPress={() => setCwd("")}><Text style={[styles.miniChoiceText, !cwd && styles.miniChoiceTextActive]}>General chat</Text></Pressable>{choices.map((project) => <Pressable key={project.cwd} style={[styles.miniChoice, project.cwd === cwd && styles.miniChoiceActive]} onPress={() => setCwd(project.cwd)}><Text style={[styles.miniChoiceText, project.cwd === cwd && styles.miniChoiceTextActive]}>{project.label}</Text></Pressable>)}</ScrollView>
+    {cwd && <><Text style={styles.fieldLabel}>CATEGORY</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.miniChoices}>{categories.map((item) => <Pressable key={item} style={[styles.miniChoice, item === category && styles.miniChoiceActive]} onPress={() => setCategory(item)}><Text style={[styles.miniChoiceText, item === category && styles.miniChoiceTextActive]}>{item}</Text></Pressable>)}</ScrollView></>}
+    <Text style={styles.fieldLabel}>{cwd ? "TASK TITLE" : "CHAT TITLE"}</Text><TextInput style={styles.smallInput} value={title} onChangeText={setTitle} placeholder={cwd ? "What are we building?" : "General assistance"} returnKeyType="next" /><Text style={styles.fieldLabel}>FIRST MESSAGE</Text><TextInput style={[styles.smallInput, styles.newTaskPrompt]} value={prompt} onChangeText={setPrompt} multiline blurOnSubmit returnKeyType="send" onSubmitEditing={() => { if (!busy && title.trim() && prompt.trim()) void create(); }} placeholder="Describe what Codex should do…" />
     <Text style={styles.fieldLabel}>MODEL FOR THIS CHAT</Text><Pressable style={styles.taskPickerButton} onPress={() => setModelPickerOpen(true)} accessibilityRole="button" accessibilityLabel={`Choose model, currently ${models.find((item) => item.id === model)?.name || model || "none"}`}><Text style={styles.taskPickerButtonText} numberOfLines={1}>{models.find((item) => item.id === model)?.name || model || "Choose a model"}</Text><MobileIcon name="chevron-down" size={18} color={colors.textMuted}/></Pressable>
     {modelError && <Text style={styles.automationError}>Could not load models: {modelError}</Text>}
     <Modal transparent visible={modelPickerOpen} animationType="fade" onRequestClose={() => setModelPickerOpen(false)}><View style={styles.taskPickerBackdrop}><Pressable style={StyleSheet.absoluteFill} onPress={() => setModelPickerOpen(false)} accessibilityRole="button" accessibilityLabel="Close model picker"/><View style={styles.taskPickerModal}><Text style={styles.managerTitle}>Choose a model</Text><ScrollView>{model && !models.some((item) => item.id === model) && <Pressable style={styles.taskPickerOption} onPress={() => setModelPickerOpen(false)}><Text style={styles.automationName}>{model}</Text></Pressable>}{models.map((item) => <Pressable key={item.id} style={styles.taskPickerOption} onPress={() => { setModel(item.id); setModelPickerOpen(false); }} accessibilityRole="button" accessibilityState={{selected:model === item.id}}><Text style={styles.automationName}>{item.name}</Text><Text style={styles.automationDescription}>{item.id}</Text></Pressable>)}</ScrollView>{models.length === 0 && !model && <Text style={styles.automationDescription}>No models available yet. Check the PC connection.</Text>}</View></View></Modal>
     <Pressable accessibilityRole="button" disabled={busy || uploading} style={[styles.newTaskAttach, (busy || uploading) && styles.disabled]} onPress={() => void pickImages()}><Text style={styles.newTaskAttachText}>{uploading ? "Loading images…" : "Attach images"}</Text></Pressable>
     {attachments.length > 0 && <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.composerAttachmentStrip}>{attachments.map((attachment) => <View key={attachment.id} style={styles.composerAttachmentChip}><Image source={{ uri: attachment.uri }} style={styles.composerAttachmentThumb} /><Text numberOfLines={1} style={styles.composerAttachmentName}>{attachment.name}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Remove ${attachment.name}`} style={styles.composerAttachmentRemove} onPress={() => setAttachments((current) => current.filter((item) => item.id !== attachment.id))}><MobileIcon name="x" size={18} color={colors.textMuted}/></Pressable></View>)}</ScrollView>}
-    <Pressable disabled={busy || uploading || !cwd || !title.trim() || !prompt.trim() || !model} style={[styles.primaryButton, (busy || uploading || !cwd || !title.trim() || !prompt.trim() || !model) && styles.disabled]} onPress={() => void create()}>{busy ? <ActivityIndicator color="white" /> : <Text style={styles.primaryButtonText}>Create and start</Text>}</Pressable></ScrollView></SafeAreaView></Modal>;
+    <Pressable disabled={busy || uploading || !title.trim() || !prompt.trim() || !model} style={[styles.primaryButton, (busy || uploading || !title.trim() || !prompt.trim() || !model) && styles.disabled]} onPress={() => void create()}>{busy ? <ActivityIndicator color="white" /> : <Text style={styles.primaryButtonText}>Create and start</Text>}</Pressable></ScrollView></SafeAreaView></Modal>;
 }
 
 function NewProjectModal({ config, api, onClose, onCreated }: { config: BoardConfig; api: BoardApi; onClose: () => void; onCreated: (cwd: string, saved: BoardConfig, openChat: boolean) => void }) {
@@ -958,7 +964,7 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
   const [inboxOpen, setInboxOpen] = useState(false);
   const [inboxInitialTab, setInboxInitialTab] = useState<"notifications" | "automations">("notifications");
   const [selectedProject, setSelectedProject] = useState(ALL_PROJECTS);
-  const [generalView, setGeneralView] = useState<"all" | "favorites">("all");
+  const [generalView, setGeneralView] = useState<"all" | "favorites" | "chats">("all");
   const [boardRestored, setBoardRestored] = useState(false);
   const projectSelectionChanged = useRef(false);
   const [search, setSearch] = useState("");
@@ -989,7 +995,7 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
       for (const id of fetchedIds) pendingCreatedThreads.current.delete(id);
       const mergedThreads = [...nextThreads, ...[...pendingCreatedThreads.current].filter(([id]) => !fetchedIds.has(id)).map(([, thread]) => thread)];
       const projects = [...(nextConfig.projects || [])];
-      for (const thread of mergedThreads) if (thread.cwd && !projects.some((cwd) => projectKey(cwd) === projectKey(thread.cwd))) projects.push(thread.cwd);
+      for (const thread of mergedThreads) if (thread.cwd && !isGeneralChat(thread.cwd, nextConfig.generalChatCwd) && !projects.some((cwd) => projectKey(cwd) === projectKey(thread.cwd))) projects.push(thread.cwd);
       const resolvedConfig = projects.length === (nextConfig.projects || []).length ? nextConfig : await api.updateBoard({ ...nextConfig, projects });
       preferences.receive(resolvedConfig);
       const activeThreadId = selectedThreadIdRef.current;
@@ -1086,11 +1092,11 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
   }, [projectOpen, selected]);
   const discovered = [...new Set(threads.map((thread) => categoryFromTitle(thread.name)))];
   const categories = [...(config?.categories || []), ...discovered.filter((value) => !config?.categories.includes(value))];
-  const allProjects = useMemo(() => projectBoards(threads, config?.projects || [], config?.projectNames || {}).map((project) => {
+  const allProjects = useMemo(() => projectBoards(threads, config?.projects || [], config?.projectNames || {}, config?.generalChatCwd).map((project) => {
     const projectThreads = threads.filter((thread) => projectKey(thread.cwd) === project.key);
     const customers = (config?.customers || []).filter((customer) => projectKey(customer.projectCwd) === project.key);
     return { ...project, boardCount: filterCustomerBoardThreads(projectThreads, customers, null).length };
-  }), [config?.projects, config?.projectNames, config?.customers, threads]);
+  }), [config?.projects, config?.projectNames, config?.generalChatCwd, config?.customers, threads]);
   const archivedKeys = new Set((config?.archivedProjects || []).map(projectKey));
   const projects = allProjects.filter((project) => !archivedKeys.has(project.key));
   const archivedProjects = allProjects.filter((project) => archivedKeys.has(project.key));
@@ -1098,7 +1104,7 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
   const currentCustomer = currentProjectCustomers.find((customer) => customer.id === selectedCustomerId) || null;
   const projectBaseThreads = selectedProject === ALL_PROJECTS ? threads.filter((thread) => !archivedKeys.has(projectKey(thread.cwd))) : threads.filter((thread) => projectKey(thread.cwd) === selectedProject);
   const favoriteIds = new Set(config?.favoriteThreadIds || []);
-  const projectThreads = selectedProject === ALL_PROJECTS ? (generalView === "favorites" ? projectBaseThreads.filter((thread) => favoriteIds.has(thread.id)) : projectBaseThreads) : filterCustomerBoardThreads(projectBaseThreads, currentProjectCustomers, currentCustomer?.id || null);
+  const projectThreads = selectedProject === ALL_PROJECTS ? (generalView === "favorites" ? projectBaseThreads.filter((thread) => favoriteIds.has(thread.id)) : generalView === "chats" ? projectBaseThreads.filter((thread) => isGeneralChat(thread.cwd, config?.generalChatCwd)) : projectBaseThreads) : filterCustomerBoardThreads(projectBaseThreads, currentProjectCustomers, currentCustomer?.id || null);
   const projectThreadCount = filterCustomerBoardThreads(projectBaseThreads, currentProjectCustomers, null).length;
   const dashboardCategories = categories.filter((category) => projectThreads.some((thread) => categoryFromTitle(thread.name) === category));
   useEffect(() => { if (config && boardRestored && !loading && selectedProject !== ALL_PROJECTS && !projects.some((project) => project.key === selectedProject)) { setSelectedProject(ALL_PROJECTS); void saveSelectedBoard(ALL_PROJECTS); } }, [config, boardRestored, loading, selectedProject, projects]);
@@ -1191,7 +1197,8 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
       setNotifications((current) => current.map((item) => item.threadId === thread.id ? { ...item, read: true } : item));
       void api.markThreadNotificationsRead(thread.id, unreadIds).catch(() => {});
     }
-    selectProjectBoard(projectKey(thread.cwd));
+    if (isGeneralChat(thread.cwd, config?.generalChatCwd)) { selectProjectBoard(ALL_PROJECTS); setGeneralView("chats"); }
+    else selectProjectBoard(projectKey(thread.cwd));
     setSelectedCustomerId(customerId === undefined ? (config?.customers || []).find((customer) => customer.threadIds.includes(thread.id))?.id || null : customerId);
     setActiveCategory(categoryFromTitle(thread.name));
     setSelected(thread);
@@ -1231,7 +1238,7 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
 
   return <SafeAreaView style={styles.page}>
     {connectionError&&<Pressable style={styles.connectionBanner} onPress={()=>void refresh()} accessibilityRole="button" accessibilityLabel="Retry connection"><Text style={styles.connectionBannerText}>PC unavailable · Tap to retry</Text></Pressable>}
-    {selected ? <Chat drafts={drafts} key={selected.id} thread={selected} projectName={projects.find((item)=>item.key===projectKey(selected.cwd))?.label||projectLabel(selected.cwd)} api={api} queue={queues[selected.id] || []} requests={requests.filter((request) => requestThreadId(request) === selected.id)} eventRevision={eventRevision} preferences={preferences} onClose={() => setSelected(null)} onChanged={refresh} onQueueChanged={markQueueChanged} onFork={() => setForking(selected)} onRename={()=>setRenaming(selected)} /> : <>
+    {selected ? <Chat drafts={drafts} key={selected.id} thread={selected} projectName={isGeneralChat(selected.cwd, config?.generalChatCwd) ? "General chats" : projects.find((item)=>item.key===projectKey(selected.cwd))?.label||projectLabel(selected.cwd)} api={api} queue={queues[selected.id] || []} requests={requests.filter((request) => requestThreadId(request) === selected.id)} eventRevision={eventRevision} preferences={preferences} onClose={() => setSelected(null)} onChanged={refresh} onQueueChanged={markQueueChanged} onFork={() => setForking(selected)} onRename={()=>setRenaming(selected)} /> : <>
     {!projectOpen ? <ProjectHome
       connected={connected}
       loading={loading}
@@ -1246,12 +1253,13 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
       onArchive={archiveProject}
       onSetArchived={(project, archived) => void setProjectArchived(project, archived)}
       onCreate={()=>setCreatingProject(true)}
+      onNewGeneralChat={()=>{setSelectedProject(ALL_PROJECTS);setGeneralView("chats");setCreatingTask(true)}}
       onRefresh={pullToRefresh}
     /> : <MobileBoardHome
       connected={connected}
       loading={loading}
       refreshing={refreshing}
-      projectLabel={selectedProjectLabel}
+      projectLabel={selectedProject === ALL_PROJECTS && generalView === "chats" ? "General chats" : selectedProjectLabel}
       customerId={currentCustomer?.id || null}
       customers={currentProjectCustomers}
       customerThreadCount={projectThreadCount}
@@ -1270,7 +1278,8 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
       search={search}
       isWorking={isWorking}
       titleFor={(thread)=>displayTitle(thread.name,thread.preview)}
-      projectFor={(thread)=>projects.find((item)=>item.key===projectKey(thread.cwd))?.label||projectLabel(thread.cwd)}
+      projectFor={(thread)=>isGeneralChat(thread.cwd, config?.generalChatCwd) ? "General chats" : projects.find((item)=>item.key===projectKey(thread.cwd))?.label||projectLabel(thread.cwd)}
+      isGeneralChat={(thread)=>isGeneralChat(thread.cwd, config?.generalChatCwd)}
       onSearch={setSearch}
       onBackToProjects={()=>setProjectOpen(false)}
       onCategory={setActiveCategory}
@@ -1301,7 +1310,7 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
     {automating && <AutomationManager api={api} automations={automations} threads={threads} customers={config?.customers || []} projectNames={config?.projectNames || {}} categories={categories} onClose={() => setAutomating(false)} onChanged={refresh} />}
     {creatingProject&&config&&<NewProjectModal config={config} api={api} onClose={()=>setCreatingProject(false)} onCreated={(cwd,saved,openChat)=>{setConfig(saved);setCreatingProject(false);selectProjectBoard(projectKey(cwd));if(openChat)setTimeout(()=>setCreatingTask(true),350);void refresh()}}/>}
     {renamingProject&&<RenameProjectModal key={projectKey(renamingProject.cwd)} project={renamingProject} api={api} onClose={()=>setRenamingProject(null)} onSaved={(saved)=>{setConfig(saved);setRenamingProject(null)}}/>}
-    {creatingTask && <NewTaskModal api={api} threads={threads} projects={config?.projects || []} projectNames={config?.projectNames || {}} archivedProjects={config?.archivedProjects || []} categories={categories} defaultProjectKey={selectedProject === ALL_PROJECTS ? undefined : selectedProject} defaultModel={preferences.getSnapshot().settings.model || ""} onClose={() => setCreatingTask(false)} onCreated={(thread) => { setCreatingTask(false); const customerId = currentCustomer && projectKey(currentCustomer.projectCwd) === projectKey(thread.cwd) ? currentCustomer.id : null; void retainCustomerThread(thread, customerId, true); }} />}
+    {creatingTask && <NewTaskModal api={api} threads={threads} projects={config?.projects || []} projectNames={config?.projectNames || {}} generalChatCwd={config?.generalChatCwd || ""} archivedProjects={config?.archivedProjects || []} categories={categories} defaultProjectKey={selectedProject === ALL_PROJECTS ? undefined : selectedProject} defaultGeneralChat={selectedProject === ALL_PROJECTS && generalView === "chats"} defaultModel={preferences.getSnapshot().settings.model || ""} onClose={() => setCreatingTask(false)} onCreated={(thread) => { setCreatingTask(false); const customerId = currentCustomer && !isGeneralChat(thread.cwd, config?.generalChatCwd) && projectKey(currentCustomer.projectCwd) === projectKey(thread.cwd) ? currentCustomer.id : null; void retainCustomerThread(thread, customerId, true); }} />}
     {creatingCustomer&&config&&selectedProject!==ALL_PROJECTS&&<NewCustomerModal config={config} api={api} projectCwd={projects.find(project=>project.key===selectedProject)?.cwd||selectedProject} projectName={selectedProjectLabel} onClose={()=>setCreatingCustomer(false)} onCreated={(customer,saved)=>{setConfig(saved);setCreatingCustomer(false);setSelectedCustomerId(customer.id);setActiveCategory(null)}}/>}
     {assigningCustomerThread&&<MobileActionSheet title="Assign conversation" onClose={()=>setAssigningCustomerThread(null)} actions={[{label:"Project threads",icon:"folder",onPress:()=>{const thread=assigningCustomerThread;setAssigningCustomerThread(null);void assignThreadToCustomer(thread,null)}},...(config?.customers||[]).filter(customer=>projectKey(customer.projectCwd)===projectKey(assigningCustomerThread.cwd)).map(customer=>({label:customer.name,icon:"users" as const,onPress:()=>{const thread=assigningCustomerThread;setAssigningCustomerThread(null);void assignThreadToCustomer(thread,customer.id)}}))]}/>}
     {inboxOpen && <InboxModal api={api} items={notifications} threads={threads} customers={config?.customers || []} projectNames={config?.projectNames || {}} initialTab={inboxInitialTab} onClose={()=>setInboxOpen(false)} onChanged={refresh} onOpenResult={(item)=>{setInboxOpen(false);setResultNotification(item)}} onOpen={(id)=>{const thread=threads.find(item=>item.id===id);if(thread){setInboxOpen(false);openThread(thread)}}}/>}

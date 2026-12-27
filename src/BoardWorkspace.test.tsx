@@ -8,6 +8,7 @@ afterEach(cleanup);
 function workspaceProps(): BoardWorkspaceProps {
   const noop = vi.fn();
   return {
+    section: "board", onBoard: vi.fn(), onGeneralChats: vi.fn(),
     project: "/work/amati", generalView: "all", favoriteIds: new Set(), customerId: null,
     customers: [{ id: "content", name: "Amati Content", projectCwd: "/work/amati", threadIds: [] }],
     search: "", projects: [{ key: "/work/amati", label: "Amati", cwd: "/work/amati" }], archivedProjects: [],
@@ -21,6 +22,22 @@ function workspaceProps(): BoardWorkspaceProps {
     onDeleteProject: vi.fn(), onRenameProject: vi.fn(), onArchiveProject: vi.fn(), onRestoreProject: vi.fn(), onDeleteCustomer: vi.fn(), rateLimits: null,
   };
 }
+
+it("keeps primary navigation visible while showing a full page section", () => {
+  const props = workspaceProps();
+  const view = render(<BoardWorkspace {...props} section="automations" pageContent={<div>Automation schedule page</div>} />);
+  expect(screen.getByText("Automation schedule page")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Automations" }).getAttribute("aria-current")).toBe("page");
+  expect(screen.queryByText("Project threads stay general unless assigned to a customer.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "General chats" }));
+  expect(props.onGeneralChats).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole("button", { name: "Board" }));
+  expect(props.onBoard).toHaveBeenCalledOnce();
+  view.rerender(<BoardWorkspace {...props} section="chats" project="__all_projects__" generalView="chats" />);
+  expect(screen.getByRole("button", { name: "General chats" }).getAttribute("aria-current")).toBe("page");
+  expect(screen.getByRole("button", { name: "New chat" })).toBeTruthy();
+  expect(screen.queryByRole("navigation", { name: "General views" })).toBeNull();
+});
 
 it("keeps customer dropdown separate from project rename and removal actions", () => {
   const props = workspaceProps();

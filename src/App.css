@@ -638,6 +638,34 @@ body { min-width: 980px; }
 .inbox-project-group .inbox-item strong { font-size: 14px; }
 .inbox-context { color: var(--accent); font-size: 12px; font-weight: 700; }
 .inbox-result-summary { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--muted); font-size: 12px; line-height: 1.45; }
+
+/* Desktop sections share the sidebar and use the entire content area. */
+.workspace-view-page { display: block; min-height: 0; background: var(--canvas); }
+.workspace-page { width: 100%; height: 100%; min-height: 0; }
+.workspace-page > .automations-dialog,
+.workspace-page > .inbox-dialog { width: 100%; height: 100%; max-height: none; display: flex; flex-direction: column; border: 0; border-radius: 0; box-shadow: none; }
+.workspace-page > .automations-dialog > header,
+.workspace-page > .inbox-dialog > header { flex: 0 0 auto; padding: 28px 32px 22px; background: var(--surface-raised); border-bottom: 1px solid var(--border); }
+.workspace-page .automation-overview,
+.workspace-page .automation-create-view { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; }
+.workspace-page .automation-overview { padding: 28px 32px 42px; }
+.workspace-page .automation-create-view { width: min(760px, 100%); padding: 30px 32px 44px; }
+.workspace-page .inbox-tabs { flex: 0 0 auto; margin: 18px 32px 12px; }
+.workspace-page .inbox-actions { flex: 0 0 auto; padding: 0 32px 16px; }
+.workspace-page .inbox-list { flex: 1 1 auto; min-height: 0; max-height: none; padding: 20px 32px 42px; }
+.workspace-page .inbox-item { padding: 17px 19px; }
+.workspace-page .inbox-item strong { font-size: 14px; }
+.workspace-page .inbox-item p { font-size: 12px; line-height: 1.45; }
+.workspace-page .inbox-item time { font-size: 10px; }
+@media (max-width: 780px) {
+  .workspace-page > .automations-dialog > header,
+  .workspace-page > .inbox-dialog > header { padding: 20px; }
+  .workspace-page .automation-overview,
+  .workspace-page .automation-create-view,
+  .workspace-page .inbox-list { padding: 18px 20px 28px; }
+  .workspace-page .inbox-tabs { margin: 16px 20px 12px; }
+  .workspace-page .inbox-actions { padding: 0 20px 12px; }
+}
 .inbox-item-meta { display: grid; justify-items: end; gap: 8px; white-space: nowrap; }
 .inbox-item-meta time { font-size: 10px; }
 .inbox-item.read { opacity: 1; background: #f8f9fb; }

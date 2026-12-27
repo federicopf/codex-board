@@ -101,6 +101,7 @@ async fn create_thread(
     image_urls: Option<Vec<String>>,
     model: Option<String>,
 ) -> Result<ThreadDto, CodexErrorDto> {
+    let cwd = if cwd.trim().is_empty() { gateway.general_chat_cwd() } else { cwd };
     let name = if category.trim().is_empty() || category == "Uncategorized" {
         title.trim().to_owned()
     } else {

@@ -17,8 +17,8 @@ interface MobileBoardHomeProps {
   customerThreadCount: number;
   customerThreadCounts: Record<string, number>;
   showProject: boolean;
-  generalView: "all" | "favorites";
-  onGeneralViewChange: (view: "all" | "favorites") => void;
+  generalView: "all" | "favorites" | "chats";
+  onGeneralViewChange: (view: "all" | "favorites" | "chats") => void;
   favoriteIds: Set<string>;
   onToggleFavorite: (thread: ThreadDto) => void;
   totalCount: number;
@@ -31,6 +31,7 @@ interface MobileBoardHomeProps {
   isWorking: (thread: ThreadDto) => boolean;
   titleFor: (thread: ThreadDto) => string;
   projectFor: (thread: ThreadDto) => string;
+  isGeneralChat: (thread: ThreadDto) => boolean;
   onSearch: (value: string) => void;
   onBackToProjects: () => void;
   onCategory: (category: string) => void;
@@ -67,18 +68,18 @@ export function MobileBoardHome(props: MobileBoardHomeProps) {
   return <View style={styles.page}>
     <View style={[styles.header,compact&&styles.compactHeader]}>
       <Pressable style={styles.iconButton} onPress={props.onBackToProjects} accessibilityRole="button" accessibilityLabel="Back to projects"><MobileIcon name="chevron-left" size={25} color={colors.text}/></Pressable>
-      <View style={styles.heading}><Text style={styles.title} numberOfLines={1}>{props.projectLabel}</Text><Text style={styles.subtitle}>{props.totalCount} tasks{props.workingCount?` · ${props.workingCount} working`:""}{!props.connected?" · Reconnecting…":""}</Text></View>
-      <Pressable style={[styles.iconButton,styles.newButton]} onPress={props.onNewTask} accessibilityRole="button" accessibilityLabel="New task"><MobileIcon name="plus" size={24} color="white"/></Pressable>
+      <View style={styles.heading}><Text style={styles.title} numberOfLines={1}>{props.projectLabel}</Text><Text style={styles.subtitle}>{props.totalCount} {props.showProject && props.generalView === "chats" ? "chats" : "tasks"}{props.workingCount?` · ${props.workingCount} working`:""}{!props.connected?" · Reconnecting…":""}</Text></View>
+      <Pressable style={[styles.iconButton,styles.newButton]} onPress={props.onNewTask} accessibilityRole="button" accessibilityLabel={props.showProject && props.generalView === "chats" ? "New general chat" : "New task"}><MobileIcon name="plus" size={24} color="white"/></Pressable>
     </View>
     {!props.showProject&&<Pressable style={styles.customerPickerButton} onPress={()=>setCustomerPickerOpen(true)} accessibilityRole="button" accessibilityLabel={`Choose customer board, currently ${selectedCustomer?.name||"Project threads"}`}>
       <View style={styles.customerPickerIcon}><MobileIcon name={selectedCustomer?"users":"folder"} size={17} color={colors.primary}/></View>
       <View style={styles.customerPickerCopy}><Text style={styles.customerPickerLabel}>{selectedCustomer?"CUSTOMER":"PROJECT BOARD"}</Text><Text numberOfLines={1} style={styles.customerPickerValue}>{selectedCustomer?.name||"Project threads"}</Text></View>
       <Text style={styles.customerPickerCount}>{props.totalCount}</Text><MobileIcon name="chevron-down" size={18} color={colors.textMuted}/>
     </Pressable>}
-    {props.showProject&&<View style={styles.generalTabs}><Pressable style={[styles.generalTab,props.generalView==="all"&&styles.generalTabActive]} onPress={()=>props.onGeneralViewChange("all")} accessibilityRole="button" accessibilityState={{selected:props.generalView==="all"}}><Text style={[styles.generalTabText,props.generalView==="all"&&styles.generalTabTextActive]}>All</Text></Pressable><Pressable style={[styles.generalTab,props.generalView==="favorites"&&styles.generalTabActive]} onPress={()=>props.onGeneralViewChange("favorites")} accessibilityRole="button" accessibilityState={{selected:props.generalView==="favorites"}}><MobileIcon name="star" size={16} color={props.generalView==="favorites"?"white":colors.textMuted}/><Text style={[styles.generalTabText,props.generalView==="favorites"&&styles.generalTabTextActive]}>Favorites</Text></Pressable></View>}
+    {props.showProject&&<View style={styles.generalTabs}><Pressable style={[styles.generalTab,props.generalView==="all"&&styles.generalTabActive]} onPress={()=>props.onGeneralViewChange("all")} accessibilityRole="button" accessibilityState={{selected:props.generalView==="all"}}><Text style={[styles.generalTabText,props.generalView==="all"&&styles.generalTabTextActive]}>All</Text></Pressable><Pressable style={[styles.generalTab,props.generalView==="chats"&&styles.generalTabActive]} onPress={()=>props.onGeneralViewChange("chats")} accessibilityRole="button" accessibilityState={{selected:props.generalView==="chats"}}><Text style={[styles.generalTabText,props.generalView==="chats"&&styles.generalTabTextActive]}>Chats</Text></Pressable><Pressable style={[styles.generalTab,props.generalView==="favorites"&&styles.generalTabActive]} onPress={()=>props.onGeneralViewChange("favorites")} accessibilityRole="button" accessibilityState={{selected:props.generalView==="favorites"}}><MobileIcon name="star" size={16} color={props.generalView==="favorites"?"white":colors.textMuted}/><Text style={[styles.generalTabText,props.generalView==="favorites"&&styles.generalTabTextActive]}>Favorites</Text></Pressable></View>}
     <View style={[styles.search,compact&&styles.compactSearch]}>
       <MobileIcon name="search" color={colors.textMuted}/>
-      <TextInput value={props.search} onChangeText={props.onSearch} style={styles.searchInput} placeholder={props.showProject ? "Search across projects" : "Search this project"} placeholderTextColor={colors.textSoft} returnKeyType="search"/>
+      <TextInput value={props.search} onChangeText={props.onSearch} style={styles.searchInput} placeholder={props.showProject && props.generalView === "chats" ? "Search general chats" : props.showProject ? "Search across projects" : "Search this project"} placeholderTextColor={colors.textSoft} returnKeyType="search"/>
       {props.search?<Pressable style={styles.clearSearch} onPress={()=>props.onSearch("")} accessibilityRole="button" accessibilityLabel="Clear search"><MobileIcon name="x-circle" color={colors.textMuted}/></Pressable>:null}
     </View>
     {!props.search.trim()&&props.categories.length>0&&<ScrollView horizontal style={[styles.categoryScroll,compact&&{maxHeight:48}]} contentContainerStyle={[styles.categories,compact&&{paddingVertical:4}]} showsHorizontalScrollIndicator={false}>{props.categories.map(category=>{
@@ -87,8 +88,8 @@ export function MobileBoardHome(props: MobileBoardHomeProps) {
     })}</ScrollView>}
     <FlatList data={props.threads} keyExtractor={thread=>thread.id} style={styles.list} contentContainerStyle={styles.listContent}
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" refreshing={props.refreshing} onRefresh={props.onRefresh}
-      ListHeaderComponent={props.search.trim()?<Text style={styles.results}>{props.threads.length} results {props.showProject ? "across projects" : "in this project"}</Text>:null}
-      ListEmptyComponent={<View style={styles.empty}>{props.loading?<ActivityIndicator color={colors.primary}/>:<MobileIcon name={!props.search&&props.showProject&&props.generalView==="favorites"?"star":props.search?"search":"message-square"} size={32} color={colors.textSoft}/>}<Text style={styles.emptyTitle}>{props.loading?"Loading conversations…":props.search?"No matching conversations":props.showProject&&props.generalView==="favorites"?"No favorites yet":"No tasks here yet"}</Text><Text style={styles.emptyText}>{props.search?"Try another title or phrase.":props.showProject&&props.generalView==="favorites"?"Star any task to see it here across projects and customers.":"Start a task in this project to begin."}</Text>{!props.loading&&!props.search&&!(props.showProject&&props.generalView==="favorites")&&<Pressable onPress={props.onNewTask} style={styles.emptyAction}><Text style={styles.emptyActionText}>Create a task</Text></Pressable>}</View>}
+      ListHeaderComponent={props.search.trim()?<Text style={styles.results}>{props.threads.length} results {props.showProject && props.generalView === "chats" ? "in general chats" : props.showProject ? "across projects" : "in this project"}</Text>:null}
+      ListEmptyComponent={<View style={styles.empty}>{props.loading?<ActivityIndicator color={colors.primary}/>:<MobileIcon name={!props.search&&props.showProject&&props.generalView==="favorites"?"star":props.search?"search":"message-square"} size={32} color={colors.textSoft}/>}<Text style={styles.emptyTitle}>{props.loading?"Loading conversations…":props.search?"No matching conversations":props.showProject&&props.generalView==="favorites"?"No favorites yet":props.showProject&&props.generalView==="chats"?"No general chats yet":"No tasks here yet"}</Text><Text style={styles.emptyText}>{props.search?"Try another title or phrase.":props.showProject&&props.generalView==="favorites"?"Star any task to see it here across projects and customers.":props.showProject&&props.generalView==="chats"?"Create a chat for work outside your projects.":"Start a task in this project to begin."}</Text>{!props.loading&&!props.search&&!(props.showProject&&props.generalView==="favorites")&&<Pressable onPress={props.onNewTask} style={styles.emptyAction}><Text style={styles.emptyActionText}>{props.showProject&&props.generalView==="chats"?"Create a chat":"Create a task"}</Text></Pressable>}</View>}
       renderItem={({item})=>{
         const working=props.isWorking(item);
         const queued=props.queues[item.id]?.length||0;
@@ -104,7 +105,7 @@ export function MobileBoardHome(props: MobileBoardHomeProps) {
     {actionThread&&<MobileActionSheet title={props.titleFor(actionThread)} onClose={()=>setActionThread(null)} actions={[
       {label:"Rename conversation",icon:"edit-2",onPress:()=>props.onRename(actionThread)},
       {label:"Move to category",icon:"repeat",onPress:()=>props.onMove(actionThread)},
-      {label:"Assign to customer",icon:"users",onPress:()=>props.onAssignCustomer(actionThread)},
+      ...(!props.isGeneralChat(actionThread)?[{label:"Assign to customer",icon:"users" as const,onPress:()=>props.onAssignCustomer(actionThread)}]:[]),
       {label:"Fork conversation",icon:"git-branch",onPress:()=>props.onFork(actionThread)},
       ...(props.isWorking(actionThread)?[{label:"Stop Codex",icon:"stop-circle" as const,onPress:()=>props.onStop(actionThread)}]:[]),
       {label:"Archive conversation",icon:"archive",destructive:true,onPress:()=>props.onArchive(actionThread)},

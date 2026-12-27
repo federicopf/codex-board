@@ -24,6 +24,12 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("workflow editing", () => {
+  it("renders as a page without a blocking backdrop", async () => {
+    render(<AutomationsDialog presentation="page" threads={threads} categories={["Review"]} onClose={vi.fn()} />);
+    expect(await screen.findByRole("region", { name: "Automations" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Automations" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "×" })).toBeNull();
+  });
   it("shows the linked task separately from the schedule", async () => {
     vi.mocked(listAutomations).mockResolvedValue([{ ...recurring, action: { kind: "calendarMessage", threadId: "t", prompt: "Check", weekdays: [1], minuteOfDay: 540, timezoneOffsetMinutes: 0, nextRunAt: 100 } }]);
     mount();

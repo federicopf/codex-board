@@ -51,4 +51,9 @@ describe("projects", () => {
     expect(map.get("c:/work/amati")).toEqual({ key: "c:/work/amati", cwd: "C:\\Work\\Amati", label: "Amati Studio" });
     expect(toBoardThreads([thread("a", "C:\\Work\\Amati")], names)[0]).toMatchObject({ projectKey: "c:/work/amati", projectLabel: "Amati Studio", cwd: "C:\\Work\\Amati" });
   });
+
+  it("labels the app-owned working directory as general chats", () => {
+    const board = toBoardThreads([thread("general", "C:\\AppData\\general-chats"), thread("project", "C:\\Work\\Project")], {}, "c:/appdata/general-chats");
+    expect(board.map((item) => item.projectLabel)).toEqual(["General chats", "project"]);
+  });
 });

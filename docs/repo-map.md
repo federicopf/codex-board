@@ -25,6 +25,9 @@ Non leggere o includere in diff estesi salvo necessita esplicita:
 
 ### Desktop UI
 
+- Chat generiche: `BoardConfig.generalChatCwd` espone la cartella tecnica interna creata da `RemoteGateway::prepare`; `create_thread` interpreta `cwd` vuoto come chat generica. Desktop (`src/NewTaskDialog.tsx`, `src/App.tsx`) e mobile (`apps/mobile/App.tsx`) la escludono dai progetti. Sul desktop Chat generiche e una sezione primaria nella sidebar; su mobile resta una vista Chats in General. Il fork eredita la stessa cartella; la classificazione e per percorso, non per titolo.
+- Navigazione desktop: `src/App.tsx` mantiene la sezione attiva (`board`, `chats`, `automations`, `inbox`); `src/BoardWorkspace.tsx` conserva la sidebar e rende la pagina centrale. `AutomationsDialog` e `InboxDialog` supportano `presentation="page"` per la pagina desktop, conservando il comportamento dialog per gli altri usi.
+
 - Tipo: React 19 + TypeScript + Vite frontend per Tauri.
 - Entry point: `src/App.tsx`, `src/BoardWorkspace.tsx`, `src/ChatPanel.tsx`.
 - Manifest: `package.json`, `vite.config.ts`, `tsconfig*.json`.

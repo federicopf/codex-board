@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { ProjectCustomer } from "@codex-board/protocol";
-import { customerBoardCounts, filterCustomerBoardThreads, projectKey } from "../../apps/mobile/src/projectOwnership";
+import { customerBoardCounts, filterCustomerBoardThreads, isGeneralChat, projectKey } from "../../apps/mobile/src/projectOwnership";
 import { normalizeProjectPath } from "./projects";
 
 describe("mobile customer boards", () => {
+  it("keeps general chats separate from project paths", () => {
+    expect(isGeneralChat("c:/appdata/general-chats", "C:\\AppData\\general-chats\\")).toBe(true);
+    expect(isGeneralChat("C:\\Work\\Project", "C:\\AppData\\general-chats")).toBe(false);
+    expect(isGeneralChat(null, undefined)).toBe(false);
+  });
   it("matches Windows project paths written with either separator", () => {
     const registered = "C:\\Users\\Asus\\ClientWork\\";
     const threadCwd = "c:/users/asus/clientwork";

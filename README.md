@@ -8,6 +8,7 @@ Codex Board is an unofficial, open-source board and chat client for local Codex 
 
 - Dynamic columns from every task-title prefix before the first exact ` - ` separator (`WIP - …`, `To Plan - …`, or any custom prefix).
 - Separate project boards on desktop and mobile, with a persistent board switcher and an optional all-projects overview.
+- General chats for work outside any project, with a primary desktop sidebar section and a dedicated mobile view. Codex uses an app-owned working directory for these conversations; it is not registered as a project.
 - Custom empty categories, renaming and drag-to-reorder with no fixed category list.
 - Dragging cards between columns renames the real Codex task and verifies that Codex persisted the title.
 - Internal chat with persisted history, streamed responses, Markdown, collapsible technical activity and turn interruption.
@@ -22,6 +23,7 @@ Codex Board is an unofficial, open-source board and chat client for local Codex 
 - Authenticated HTTP/WebSocket access inside the encrypted private Tailscale network.
 - Expo mobile client with QR pairing, encrypted credential storage, live board/chat, approvals, questions, card moves and category management.
 - Persistent automations for intervals, one-time runs, weekly calendars and timed category pipelines, manageable from desktop or mobile.
+- Desktop Automations and Inbox open as full content pages beside the persistent sidebar.
 - An illustrated first-run product tour, always available again from Help.
 - Crash-safe JSON persistence with last-known-good backups and automatic recovery for board state, queues, automations and Inbox.
 

@@ -18,3 +18,12 @@ it("passes the model chosen for the new conversation to the first-turn create op
   fireEvent.click(screen.getByRole("button", { name: "Create and start" }));
   await waitFor(() => expect(onCreate).toHaveBeenCalledWith("/test", "Review", "New task", "Start work", [], "model-b"));
 });
+
+it("creates a general chat without a project or category", async () => {
+  const onCreate = vi.fn().mockResolvedValue(undefined);
+  render(<NewTaskDialog threads={[]} projects={[]} categories={["Review"]} defaultGeneralChat generalChatCwd="C:\\AppData\\general-chats" defaultModel="model-a" onClose={vi.fn()} onCreate={onCreate} />);
+  fireEvent.change(screen.getByLabelText("Chat title"), { target: { value: "Quick question" } });
+  fireEvent.change(screen.getByLabelText("First message"), { target: { value: "Help me organize notes" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create and start" }));
+  await waitFor(() => expect(onCreate).toHaveBeenCalledWith("", "Uncategorized", "Quick question", "Help me organize notes", [], "model-a"));
+});

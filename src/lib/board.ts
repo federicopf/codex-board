@@ -1,5 +1,5 @@
 import type { BoardThread, ThreadDto } from "../types";
-import { buildProjectMap, normalizeProjectPath } from "./projects";
+import { buildProjectMap, normalizeProjectPath, sameProjectPath } from "./projects";
 import {
   buildThreadTitle,
   effectiveThreadTitle,
@@ -13,8 +13,8 @@ export interface MoveResult {
   newName: string;
 }
 
-export function toBoardThreads(threads: ThreadDto[], projectNames: Record<string, string> = {}): BoardThread[] {
-  const projects = buildProjectMap(threads, [], projectNames);
+export function toBoardThreads(threads: ThreadDto[], projectNames: Record<string, string> = {}, generalChatCwd = ""): BoardThread[] {
+  const projects = buildProjectMap(threads.filter((thread) => !sameProjectPath(thread.cwd, generalChatCwd)), [], projectNames);
   return threads.map((thread) => {
     const effectiveTitle = effectiveThreadTitle(thread.name, thread.preview);
     const parsed = parseThreadTitle(effectiveTitle);
@@ -24,7 +24,7 @@ export function toBoardThreads(threads: ThreadDto[], projectNames: Record<string
       ...parsed,
       effectiveTitle,
       projectKey,
-      projectLabel: projects.get(projectKey)?.label ?? "Unknown project",
+      projectLabel: sameProjectPath(thread.cwd, generalChatCwd) ? "General chats" : projects.get(projectKey)?.label ?? "Unknown project",
     };
   });
 }

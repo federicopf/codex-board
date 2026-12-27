@@ -41,6 +41,8 @@ pub struct BoardConfig {
     #[serde(default)]
     pub projects: Vec<String>,
     #[serde(default)]
+    pub general_chat_cwd: String,
+    #[serde(default)]
     pub archived_projects: Vec<String>,
     #[serde(default)]
     pub project_names: HashMap<String, String>,
@@ -141,6 +143,7 @@ impl Default for BoardConfig {
         Self {
             categories: Vec::new(),
             projects: Vec::new(),
+            general_chat_cwd: String::new(),
             archived_projects: Vec::new(),
             project_names: HashMap::new(),
             customers: Vec::new(),
@@ -266,6 +269,8 @@ struct RespondBody {
 impl RemoteGateway {
     pub fn prepare(data_dir: &Path) -> Result<Self, String> {
         fs::create_dir_all(data_dir).map_err(|error| error.to_string())?;
+        let general_chat_cwd = data_dir.join("general-chats");
+        fs::create_dir_all(&general_chat_cwd).map_err(|error| error.to_string())?;
         let token_path = data_dir.join("remote-token");
         let token = match fs::read_to_string(&token_path) {
             Ok(value) if !value.trim().is_empty() => value.trim().to_owned(),
@@ -279,6 +284,8 @@ impl RemoteGateway {
         };
         let config_path = data_dir.join("board-config.json");
         let mut config: BoardConfig = crate::persistence::load_json_or_default(&config_path);
+        config.general_chat_cwd = general_chat_cwd.to_string_lossy().into_owned();
+        config.projects.retain(|cwd| project_identity(cwd) != project_identity(&config.general_chat_cwd));
         if !matches!(config.approval_mode.as_str(), "auto" | "ask") {
             config.approval_mode = default_approval_mode();
         }
@@ -300,6 +307,10 @@ impl RemoteGateway {
     }
     pub fn board_config(&self) -> BoardConfig {
         self.config.read().expect("board config poisoned").clone()
+    }
+
+    pub fn general_chat_cwd(&self) -> String {
+        self.board_config().general_chat_cwd
     }
 
     pub fn set_board_config(&self, mut config: BoardConfig) -> Result<BoardConfig, String> {
@@ -612,6 +623,9 @@ fn register_project_config(
     cwd: String,
 ) -> Result<CreatedProject, String> {
     let mut current = state.write().map_err(|error| error.to_string())?;
+    if project_identity(&cwd) == project_identity(&current.general_chat_cwd) {
+        return Err("The general chat workspace cannot be registered as a project".into());
+    }
     if current.projects.iter().any(|project| project_identity(project) == project_identity(&cwd)) {
         return Err("This project already exists".into());
     }
@@ -663,6 +677,8 @@ fn save_board_config(
     // Board/category writes must never replace a newer model preference.
     config.turn_settings = current.turn_settings.clone();
     config.thread_turn_settings = current.thread_turn_settings.clone();
+    config.general_chat_cwd = current.general_chat_cwd.clone();
+    config.projects.retain(|cwd| project_identity(cwd) != project_identity(&config.general_chat_cwd));
     config.project_names = current.project_names.clone();
     config.archived_projects = current.archived_projects.clone();
     config.favorite_thread_ids = current.favorite_thread_ids.clone();
@@ -1057,9 +1073,14 @@ async fn create_thread(
     } else {
         format!("{} - {}", body.category.trim(), body.title.trim())
     };
+    let cwd = if body.cwd.trim().is_empty() {
+        state.config.read().map_err(|error| ApiError(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()))?.general_chat_cwd.clone()
+    } else {
+        body.cwd
+    };
     let thread = state
         .client
-        .create_thread(body.cwd, name, body.prompt, body.image_urls, body.model.clone())
+        .create_thread(cwd, name, body.prompt, body.image_urls, body.model.clone())
         .await?;
     if let Some(model) = body.model.filter(|value| !value.trim().is_empty()) {
         let config = save_thread_turn_settings(&state.config, &state.config_path, &thread.id, TurnPreferencesPatch { model: Some(model), ..Default::default() })
@@ -1726,6 +1747,23 @@ mod tests {
     }
 
     #[test]
+    fn general_chat_directory_is_private_to_board_and_survives_stale_config_writes() {
+        let directory = std::env::temp_dir().join(format!("codex-board-general-chat-{}", SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        let gateway = RemoteGateway::prepare(&directory).unwrap();
+        let cwd = gateway.general_chat_cwd();
+        assert_eq!(std::path::Path::new(&cwd), directory.join("general-chats"));
+        assert!(std::path::Path::new(&cwd).is_dir());
+        let mut stale = gateway.board_config();
+        assert_eq!(serde_json::to_value(&stale).unwrap()["generalChatCwd"].as_str(), Some(cwd.as_str()));
+        stale.general_chat_cwd = "C:\\wrong-project".into();
+        stale.projects.push(cwd.clone());
+        let saved = gateway.set_board_config(stale).unwrap();
+        assert_eq!(saved.general_chat_cwd, cwd);
+        assert!(!saved.projects.contains(&cwd));
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
     fn turn_settings_patches_preserve_board_and_other_preferences() {
         let directory = std::env::temp_dir().join(format!("codex-board-settings-{}", SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
         let gateway = RemoteGateway::prepare(&directory).unwrap();
@@ -1895,6 +1933,7 @@ mod tests {
                 gateway.set_board_config(BoardConfig {
                     categories: vec![category.into()],
                     projects: vec!["C:\\work\\demo".into()],
+                    general_chat_cwd: String::new(),
                     archived_projects: Vec::new(),
                     project_names: HashMap::new(),
                     customers: Vec::new(),

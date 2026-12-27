@@ -1,7 +1,7 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import type { BoardNotification } from "@codex-board/protocol";
 import type { ProjectCustomer } from "@codex-board/protocol";
 import type { ProjectInfo } from "./lib/projects";
@@ -13,6 +13,7 @@ export const THREAD_DRAG_PREFIX = "thread:";
 export const CATEGORY_DRAG_PREFIX = "category:";
 export const CUSTOMER_DROP_PREFIX = "customer-drop:";
 export const PROJECT_DROP_PREFIX = "project-drop:";
+export type DesktopSection = "board" | "chats" | "automations" | "inbox";
 export const threadDragId = (threadId: string) => `${THREAD_DRAG_PREFIX}${threadId}`;
 export const categoryDragId = (category: string) => `${CATEGORY_DRAG_PREFIX}${encodeURIComponent(category)}`;
 export const categoryFromDragId = (id: string) => decodeURIComponent(id.slice(CATEGORY_DRAG_PREFIX.length));
@@ -121,8 +122,12 @@ function BoardColumn({ category, threads, pendingIds, workingIds, queues, showPr
 }
 
 export interface BoardWorkspaceProps {
+  section: DesktopSection;
+  pageContent?: ReactNode;
+  onBoard: () => void;
+  onGeneralChats: () => void;
   project: string;
-  generalView: "all" | "favorites";
+  generalView: "all" | "favorites" | "chats";
   favoriteIds: Set<string>;
   customerId: string | null;
   customers: ProjectCustomer[];
@@ -140,7 +145,7 @@ export interface BoardWorkspaceProps {
   notifications: BoardNotification[];
   refreshing: boolean;
   onProjectChange: (project: string) => void;
-  onGeneralViewChange: (view: "all" | "favorites") => void;
+  onGeneralViewChange: (view: "all" | "favorites" | "chats") => void;
   onToggleFavorite: (threadId: string, favorite: boolean) => void;
   onCustomerChange: (project: string, customerId: string | null) => void;
   onCreateCustomer: (project: string) => void;
@@ -209,9 +214,10 @@ export function BoardWorkspace(props: BoardWorkspaceProps) {
       <aside className="app-sidebar">
         <div className="sidebar-brand"><BrandMark /><div><strong>Codex Board</strong><span>Command center</span></div></div>
         <nav className="sidebar-nav" aria-label="Primary navigation">
-          <button className="sidebar-link active"><Icon name="board" /><span>Board</span></button>
-          <button className="sidebar-link" onClick={props.onAutomations}><Icon name="automations" /><span>Automations</span></button>
-          <button className="sidebar-link" onClick={props.onInbox}><Icon name="bell" /><span>Inbox</span>{unread > 0 && <b>{unread}</b>}</button>
+          <button className={`sidebar-link${props.section === "board" ? " active" : ""}`} aria-current={props.section === "board" ? "page" : undefined} onClick={props.onBoard}><Icon name="board" /><span>Board</span></button>
+          <button className={`sidebar-link${props.section === "chats" ? " active" : ""}`} aria-current={props.section === "chats" ? "page" : undefined} onClick={props.onGeneralChats}><Icon name="message" /><span>General chats</span></button>
+          <button className={`sidebar-link${props.section === "automations" ? " active" : ""}`} aria-current={props.section === "automations" ? "page" : undefined} onClick={props.onAutomations}><Icon name="automations" /><span>Automations</span></button>
+          <button className={`sidebar-link${props.section === "inbox" ? " active" : ""}`} aria-current={props.section === "inbox" ? "page" : undefined} onClick={props.onInbox}><Icon name="bell" /><span>Inbox</span>{unread > 0 && <b>{unread}</b>}</button>
         </nav>
         <div className="sidebar-section-label sidebar-project-heading"><span>Project boards</span><button type="button" aria-label="Create project" title="Create project" onClick={props.onNewProject}>＋</button></div>
         <div className="sidebar-project-list" role="navigation" aria-label="Project boards">
@@ -221,7 +227,7 @@ export function BoardWorkspace(props: BoardWorkspaceProps) {
             const expanded = expandedProjects.has(item.key);
             return <div key={item.key} className="sidebar-project-row">
               {item.key !== ALL_PROJECTS && <ProjectDropTarget projectKey={item.key} />}
-              <button type="button" className={`sidebar-project${props.project === item.key ? " active" : ""}`} aria-current={props.project === item.key ? "page" : undefined} onClick={() => { setExpandedProjects((current) => new Set(current).add(item.key)); props.onProjectChange(item.key); }}>
+              <button type="button" className={`sidebar-project${props.section === "board" && props.project === item.key ? " active" : ""}`} aria-current={props.section === "board" && props.project === item.key ? "page" : undefined} onClick={() => { setExpandedProjects((current) => new Set(current).add(item.key)); props.onProjectChange(item.key); }}>
                 <span>{item.key === ALL_PROJECTS ? "GE" : item.label.slice(0, 2).toUpperCase()}</span>
                 <div><strong>{item.label}</strong></div>
                 {stats.working > 0 && <i className="project-live-dot" aria-label="Work in progress" title="Work in progress" />}
@@ -256,31 +262,31 @@ export function BoardWorkspace(props: BoardWorkspaceProps) {
         </section>
       </div>}
 
-      <section className="workspace-view">
+      {props.section === "automations" || props.section === "inbox" ? <section className="workspace-view workspace-view-page">{props.pageContent}</section> : <section className="workspace-view">
         <header className="workspace-titlebar">
-          <div><span className="eyebrow">{selectedCustomer ? "Customer workspace" : props.project === ALL_PROJECTS ? "Cross-project workspace" : "Project board"}</span><h1>{selectedCustomer?.name || projectLabel}</h1><p>{selectedCustomer ? `Conversations for ${selectedCustomer.name} in ${projectLabel}.` : props.project === ALL_PROJECTS ? "All tasks and favorites across projects and customers." : "Project threads stay general unless assigned to a customer."}</p></div>
+          <div><span className="eyebrow">{props.section === "chats" ? "Independent workspace" : selectedCustomer ? "Customer workspace" : props.project === ALL_PROJECTS ? "Cross-project workspace" : "Project board"}</span><h1>{props.section === "chats" ? "General chats" : selectedCustomer?.name || projectLabel}</h1><p>{props.section === "chats" ? "Conversations for work outside your projects." : selectedCustomer ? `Conversations for ${selectedCustomer.name} in ${projectLabel}.` : props.project === ALL_PROJECTS ? "All tasks and favorites across projects and customers." : "Project threads stay general unless assigned to a customer."}</p></div>
           <div className="titlebar-actions">
             <button className="button secondary" disabled={props.refreshing} onClick={props.onRefresh}><Icon name="refresh" className={props.refreshing ? "spin" : ""} /> Refresh</button>
             <button className="button secondary" onClick={props.onCategories}><Icon name="categories" /> Categories</button>
-            {props.project !== ALL_PROJECTS && <button className="button secondary" onClick={() => props.onCreateCustomer(props.project)}><Icon name="plus" /> Add customer</button>}
-            <button className="button primary" onClick={props.onNewTask}><Icon name="plus" /> New task</button>
+            {props.section === "board" && props.project !== ALL_PROJECTS && <button className="button secondary" onClick={() => props.onCreateCustomer(props.project)}><Icon name="plus" /> Add customer</button>}
+            <button className="button primary" onClick={props.onNewTask}><Icon name="plus" /> {props.section === "chats" ? "New chat" : "New task"}</button>
           </div>
         </header>
 
-        {props.project === ALL_PROJECTS && <nav className="general-tabs" aria-label="General views"><button type="button" className={props.generalView === "all" ? "active" : ""} aria-current={props.generalView === "all" ? "page" : undefined} onClick={() => props.onGeneralViewChange("all")}>All</button><button type="button" className={props.generalView === "favorites" ? "active" : ""} aria-current={props.generalView === "favorites" ? "page" : undefined} onClick={() => props.onGeneralViewChange("favorites")}><Icon name="star" /> Favorites</button></nav>}
+        {props.section === "board" && props.project === ALL_PROJECTS && <nav className="general-tabs" aria-label="General views"><button type="button" className={props.generalView === "all" ? "active" : ""} aria-current={props.generalView === "all" ? "page" : undefined} onClick={() => props.onGeneralViewChange("all")}>All</button><button type="button" className={props.generalView === "favorites" ? "active" : ""} aria-current={props.generalView === "favorites" ? "page" : undefined} onClick={() => props.onGeneralViewChange("favorites")}><Icon name="star" /> Favorites</button></nav>}
         <div className="workspace-commandbar">
-          <label className="search-control"><Icon name="search" /><input value={props.search} onChange={(event) => props.onSearchChange(event.target.value)} placeholder="Search tasks…" />{props.search && <button type="button" aria-label="Clear search" onClick={() => props.onSearchChange("")}>×</button>}</label>
-          <div className="workspace-metrics"><span><strong>{props.visibleThreadCount}</strong> tasks</span><span className={props.workingCount ? "live" : ""}><i /><strong>{props.workingCount}</strong> working</span><span className="usage-summary" title={usage.plan ? `Plan: ${usage.plan}` : "Codex account usage"}><strong>{usage.used === null ? "—" : `${usage.used}%`}</strong> used<small>{resetLabel}</small></span></div>
+          <label className="search-control"><Icon name="search" /><input value={props.search} onChange={(event) => props.onSearchChange(event.target.value)} placeholder={props.section === "chats" ? "Search general chats…" : "Search tasks…"} />{props.search && <button type="button" aria-label="Clear search" onClick={() => props.onSearchChange("")}>×</button>}</label>
+          <div className="workspace-metrics"><span><strong>{props.visibleThreadCount}</strong> {props.section === "chats" ? "chats" : "tasks"}</span><span className={props.workingCount ? "live" : ""}><i /><strong>{props.workingCount}</strong> working</span><span className="usage-summary" title={usage.plan ? `Plan: ${usage.plan}` : "Codex account usage"}><strong>{usage.used === null ? "—" : `${usage.used}%`}</strong> used<small>{resetLabel}</small></span></div>
         </div>
 
         {props.displayedCategories.length === 0 ? (
-          <div className="empty-board"><div className="empty-illustration"><Icon name={props.project === ALL_PROJECTS && props.generalView === "favorites" ? "star" : "search"} /></div><h2>{props.project === ALL_PROJECTS && props.generalView === "favorites" && !props.search ? "No favorites yet" : "No tasks match this board"}</h2><p>{props.project === ALL_PROJECTS && props.generalView === "favorites" && !props.search ? "Use the star on any task card to keep it here, across projects and customers." : "Try another search or create a new task."}</p>{props.search && <button className="button secondary" onClick={() => props.onSearchChange("")}>Clear search</button>}</div>
+          <div className="empty-board"><div className="empty-illustration"><Icon name={props.section === "board" && props.project === ALL_PROJECTS && props.generalView === "favorites" ? "star" : "search"} /></div><h2>{props.section === "board" && props.project === ALL_PROJECTS && props.generalView === "favorites" && !props.search ? "No favorites yet" : props.section === "chats" && !props.search ? "No general chats yet" : "No tasks match this board"}</h2><p>{props.section === "board" && props.project === ALL_PROJECTS && props.generalView === "favorites" && !props.search ? "Use the star on any task card to keep it here, across projects and customers." : props.section === "chats" && !props.search ? "Create a chat for work that does not belong to a project." : "Try another search or create a new task."}</p>{props.search && <button className="button secondary" onClick={() => props.onSearchChange("")}>Clear search</button>}</div>
         ) : (
           <div className="board" aria-label="Task board">
             {props.displayedCategories.map((category) => <BoardColumn key={category} category={category} threads={props.filteredThreads.filter((thread) => thread.category === category)} pendingIds={props.pendingIds} workingIds={props.workingIds} queues={props.queues} showProject={props.project === ALL_PROJECTS} favoriteIds={props.favoriteIds} onToggleFavorite={props.onToggleFavorite} onOpen={props.onOpen} onMove={props.onMove} onFork={props.onFork} onRename={props.onRename} onRenameThread={props.onRenameThread} onDelete={props.onDelete} onStop={props.onStop} />)}
           </div>
         )}
-      </section>
+      </section>}
     </main>
   );
 }
