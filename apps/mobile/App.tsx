@@ -342,12 +342,18 @@ function MobileChatComposer({ threadId, api, working, preferences, onChanged, on
     try {
       const confirmed = await threadPreferences.flush();
       if (!confirmed.model && api.sharedTurnSettings !== false) { setActiveTool("model"); return; }
-      pendingId = `pending-${Date.now()}-${Math.random()}`;
-      onPending(pendingId, text, attachments.length);
-      const outcome = await api.send(threadId, text, attachments.map((attachment) => attachment.dataUrl), confirmed.model ? { ...confirmed, mode: workMode } : undefined);
-      onSendFinished(pendingId, outcome.queued);
-      if (outcome.queued) onQueueChanged();
-      drafts.accepted(threadId, saved); onChanged();
+      const result = await drafts.send(threadId, async submitted => {
+        const id = `pending-${Date.now()}-${Math.random()}`;
+        pendingId = id;
+        const message = submitted.text.trim();
+        onPending(id, message, submitted.attachments.length);
+        const outcome = await api.send(threadId, message, submitted.attachments.map(attachment => attachment.dataUrl), confirmed.model ? { ...confirmed, mode: workMode } : undefined);
+        return { id, queued: outcome.queued };
+      });
+      if (!result) return;
+      onSendFinished(result.id, result.queued);
+      if (result.queued) onQueueChanged();
+      onChanged();
     }
     catch (error) { if (pendingId) onSendFinished(pendingId, true); Alert.alert("Could not send", error instanceof Error ? error.message : String(error)); }
     finally { sendingRef.current = false; setBusy(false); }

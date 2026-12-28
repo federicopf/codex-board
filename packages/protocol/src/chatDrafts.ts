@@ -6,6 +6,7 @@ export interface DraftStorage {
   write(key: string, draft: ChatDraft): Promise<void>;
 }
 interface Entry {
+  sending?: boolean;
   snapshot: DraftSnapshot; revision: number; dirty: boolean; writing: boolean;
   loading?: Promise<void>; tail: Promise<void>;
   timer?: ReturnType<typeof setTimeout>; listeners: Set<() => void>;
@@ -71,6 +72,25 @@ export class ChatDraftStore {
       attachments: current.attachments.filter(item => !sent.has(item.id)),
     }));
     void this.flush(key).catch(() => undefined);
+  }
+  async send<T>(key: string, submit: (draft: ChatDraft) => Promise<T>): Promise<T | undefined> {
+    const entry = this.entry(key);
+    const { draft, ready } = entry.snapshot;
+    if (!ready || entry.sending || (!draft.text.trim() && !draft.attachments.length)) return;
+    entry.sending = true;
+    try {
+      this.accepted(key, draft);
+      return await submit(draft);
+    } catch (error) {
+      this.update(key, current => ({
+        text: [draft.text, current.text].filter(Boolean).join("\n"),
+        attachments: [...draft.attachments, ...current.attachments],
+      }));
+      void this.flush(key).catch(() => undefined);
+      throw error;
+    } finally {
+      entry.sending = false;
+    }
   }
   flush(key: string): Promise<void> {
     const entry = this.entry(key);
