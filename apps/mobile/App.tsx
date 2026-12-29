@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  ActivityIndicator, Alert, AppState, BackHandler, FlatList, KeyboardAvoidingView, Modal, Platform,
+  ActivityIndicator, Alert, AppState, BackHandler, Clipboard, FlatList, KeyboardAvoidingView, Modal, Platform,
   Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import Markdown, { type RenderRules } from "react-native-markdown-display";
+import Markdown, { type ASTNode, type RenderRules } from "react-native-markdown-display";
 import {
   automationOutcome, automationEditFields, automationUpdateInput, automationDateTimeValue, automationIntervalMinutes, categoryFromTitle, displayTitle as formatTaskTitle, formatAutomationInterval, formatCodexDirectives, groupAutomationsByOwner, parsePairingPayload, projectSetupPreview, threadNameWithTitle, ThreadTurnSettingsSync,
   type Automation, type BoardConfig, type BoardNotification, type ProjectCustomer, type CreateAutomationInput, type JsonValue, type PairingCredential,
@@ -45,12 +45,57 @@ const visibleUserMessage = (value: string) => value.replace(/\n*<!-- codex-board
 
 interface ChatLine { id: string; role: "user" | "assistant" | "image"; text: string; imagePath?: string; }
 
+function CopyChatText({ text, quote = false }: { text: string; quote?: boolean }) {
+  const [copiedText, setCopiedText] = useState<string | null>(null);
+  useEffect(() => {
+    if (copiedText === null) return;
+    const timer = setTimeout(() => setCopiedText(null), 1800);
+    return () => clearTimeout(timer);
+  }, [copiedText]);
+  if (!text.trim()) return null;
+  const label = quote ? "Copy quote" : "Copy message";
+  return <Pressable
+    accessibilityRole="button"
+    style={copyStyles.button}
+    onPress={() => {
+      Clipboard.setString(text);
+      setCopiedText(text);
+    }}
+  ><Text style={copyStyles.label} accessibilityLiveRegion="polite">{copiedText === text ? "Copied" : label}</Text></Pressable>;
+}
+
+const copyStyles = StyleSheet.create({
+  button: { minHeight: 44, alignSelf: "flex-start", justifyContent: "center", paddingRight: 12 },
+  label: { color: colors.primary, fontSize: 13, fontWeight: "600" },
+});
+
+function quoteText(node: ASTNode): string {
+  if (node.type === "softbreak" || node.type === "hardbreak") return "\n";
+  if (!node.children.length) return node.content;
+  const separator = ["blockquote", "bullet_list", "ordered_list"].includes(node.type) ? "\n" : "";
+  return node.children.map(quoteText).join(separator);
+}
+
 function ChatMessage({ line, api }: { line: ChatLine; api: BoardApi }) {
   if (line.role === "image") return <View style={styles.bubble}><Text style={styles.bubbleLabel}>CODEX IMAGE</Text>{line.imagePath ? <Image source={api.imageSource(line.imagePath)} style={styles.generatedImage} resizeMode="contain" /> : <Text style={styles.bubbleText}>Generated image is unavailable.</Text>}{line.text ? <Text selectable style={styles.imageCaption}>{line.text}</Text> : null}</View>;
-  return <View style={[styles.bubble,styles[`bubble_${line.role}`]]}>{line.role==="assistant"&&<Text style={styles.bubbleLabel}>CODEX</Text>}{line.role==="assistant"?<Markdown style={markdownStyles} rules={selectableMarkdownRules} markdownit={chatMarkdownParser} onLinkPress={openMobileChatLink}>{formatCodexDirectives(line.text || "…")}</Markdown>:<Text selectable style={[styles.bubbleText,styles.userText]}>{line.text || "…"}</Text>}</View>;
+  if (line.role === "assistant") {
+    const text = formatCodexDirectives(line.text);
+    return <View style={[styles.bubble, styles.bubble_assistant]}>
+      <Text style={styles.bubbleLabel}>CODEX</Text>
+      <Markdown style={markdownStyles} rules={selectableMarkdownRules} markdownit={chatMarkdownParser} onLinkPress={openMobileChatLink}>{text || "…"}</Markdown>
+      <CopyChatText text={text} />
+    </View>;
+  }
+  return <View style={[styles.bubble, styles.bubble_user]}><Text selectable style={[styles.bubbleText, styles.userText]}>{line.text || "…"}</Text></View>;
 }
 
 const selectableMarkdownRules: RenderRules = {
+  blockquote: (node, children, _parent, styles) => (
+    <View key={node.key} style={styles._VIEW_SAFE_blockquote}>
+      {children}
+      <CopyChatText text={quoteText(node).trim()} quote />
+    </View>
+  ),
   textgroup: (node, children, _parent, styles) => <Text key={node.key} selectable style={styles.textgroup}>{children}</Text>,
   code_block: (node, _children, _parent, styles, inheritedStyles) => <Text key={node.key} selectable style={[inheritedStyles, styles.code_block]}>{node.content.replace(/\n$/, "")}</Text>,
   fence: (node, _children, _parent, styles, inheritedStyles) => <Text key={node.key} selectable style={[inheritedStyles, styles.fence]}>{node.content.replace(/\n$/, "")}</Text>,
@@ -963,7 +1008,7 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
   const [inboxOpen, setInboxOpen] = useState(false);
   const [inboxInitialTab, setInboxInitialTab] = useState<"notifications" | "automations">("notifications");
   const [selectedProject, setSelectedProject] = useState(ALL_PROJECTS);
-  const [generalView, setGeneralView] = useState<"all" | "favorites" | "chats">("all");
+  const [generalView, setGeneralView] = useState<"favorites" | "chats">("chats");
   const [boardRestored, setBoardRestored] = useState(false);
   const projectSelectionChanged = useRef(false);
   const [search, setSearch] = useState("");
@@ -1103,7 +1148,7 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
   const currentCustomer = currentProjectCustomers.find((customer) => customer.id === selectedCustomerId) || null;
   const projectBaseThreads = selectedProject === ALL_PROJECTS ? threads.filter((thread) => !archivedKeys.has(projectKey(thread.cwd))) : threads.filter((thread) => projectKey(thread.cwd) === selectedProject);
   const favoriteIds = new Set(config?.favoriteThreadIds || []);
-  const projectThreads = selectedProject === ALL_PROJECTS ? (generalView === "favorites" ? projectBaseThreads.filter((thread) => favoriteIds.has(thread.id)) : generalView === "chats" ? projectBaseThreads.filter((thread) => isGeneralChat(thread.cwd, config?.generalChatCwd)) : projectBaseThreads) : filterCustomerBoardThreads(projectBaseThreads, currentProjectCustomers, currentCustomer?.id || null);
+  const projectThreads = selectedProject === ALL_PROJECTS ? (generalView === "favorites" ? projectBaseThreads.filter((thread) => favoriteIds.has(thread.id)) : projectBaseThreads.filter((thread) => isGeneralChat(thread.cwd, config?.generalChatCwd))) : filterCustomerBoardThreads(projectBaseThreads, currentProjectCustomers, currentCustomer?.id || null);
   const projectThreadCount = filterCustomerBoardThreads(projectBaseThreads, currentProjectCustomers, null).length;
   const dashboardCategories = categories.filter((category) => projectThreads.some((thread) => categoryFromTitle(thread.name) === category));
   useEffect(() => { if (config && boardRestored && !loading && selectedProject !== ALL_PROJECTS && !projects.some((project) => project.key === selectedProject)) { setSelectedProject(ALL_PROJECTS); void saveSelectedBoard(ALL_PROJECTS); } }, [config, boardRestored, loading, selectedProject, projects]);
@@ -1117,7 +1162,7 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
     return !query || [displayTitle(thread.name, thread.preview), thread.preview || "", projects.find((item) => item.key === projectKey(thread.cwd))?.label || projectLabel(thread.cwd)].some((value) => value.toLocaleLowerCase().includes(query));
   }).sort((left,right)=>(right.updatedAt||0)-(left.updatedAt||0));
   const workingCount = projectThreads.filter(isWorking).length;
-  const selectedProjectLabel = selectedProject === ALL_PROJECTS ? "General" : projects.find((project) => project.key === selectedProject)?.label || "Project";
+  const selectedProjectLabel = selectedProject === ALL_PROJECTS ? "Starred" : projects.find((project) => project.key === selectedProject)?.label || "Project";
 
   async function toggleFavorite(thread: ThreadDto) {
     try {
@@ -1244,10 +1289,10 @@ function Board({ credential, onDisconnect, onOpenTour }: { credential: PairingCr
       refreshing={refreshing}
       projects={projects}
       archivedProjects={archivedProjects}
-      totalCount={threads.filter((thread) => !archivedKeys.has(projectKey(thread.cwd))).length}
+      totalCount={threads.filter((thread) => isGeneralChat(thread.cwd, config?.generalChatCwd)).length}
       lastProject={selectedProject}
       usage={rateLimits}
-      onOpen={selectProjectBoard}
+      onOpen={(key) => { if (key === ALL_PROJECTS) setGeneralView("chats"); selectProjectBoard(key); }}
       onRename={(project)=>setRenamingProject(project)}
       onArchive={archiveProject}
       onSetArchived={(project, archived) => void setProjectArchived(project, archived)}
