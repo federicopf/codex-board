@@ -45,7 +45,7 @@ const visibleUserMessage = (value: string) => value.replace(/\n*<!-- codex-board
 
 interface ChatLine { id: string; role: "user" | "assistant" | "image"; text: string; imagePath?: string; }
 
-function CopyChatText({ text, quote = false }: { text: string; quote?: boolean }) {
+function CopyChatText({ text, quote = false, block = false }: { text: string; quote?: boolean; block?: boolean }) {
   const [copiedText, setCopiedText] = useState<string | null>(null);
   useEffect(() => {
     if (copiedText === null) return;
@@ -53,20 +53,25 @@ function CopyChatText({ text, quote = false }: { text: string; quote?: boolean }
     return () => clearTimeout(timer);
   }, [copiedText]);
   if (!text.trim()) return null;
-  const label = quote ? "Copy quote" : "Copy message";
+  const label = block ? "Copy" : quote ? "Copy quote" : "Copy message";
   return <Pressable
     accessibilityRole="button"
-    style={copyStyles.button}
+    accessibilityLabel={block ? "Copy block" : undefined}
+    style={[copyStyles.button, block && copyStyles.blockButton]}
     onPress={() => {
       Clipboard.setString(text);
       setCopiedText(text);
     }}
-  ><Text style={copyStyles.label} accessibilityLiveRegion="polite">{copiedText === text ? "Copied" : label}</Text></Pressable>;
+  ><Text style={[copyStyles.label, block && copyStyles.blockLabel]} accessibilityLiveRegion="polite">{copiedText === text ? "Copied" : label}</Text></Pressable>;
 }
 
 const copyStyles = StyleSheet.create({
   button: { minHeight: 44, alignSelf: "flex-start", justifyContent: "center", paddingRight: 12 },
   label: { color: colors.primary, fontSize: 13, fontWeight: "600" },
+  block: { marginVertical: 7, borderRadius: 10, backgroundColor: "#1D2028" },
+  blockText: { marginVertical: 0, backgroundColor: "transparent" },
+  blockButton: { alignSelf: "flex-end", paddingHorizontal: 12 },
+  blockLabel: { color: "#EEF0F5" },
 });
 
 function quoteText(node: ASTNode): string {
@@ -89,6 +94,15 @@ function ChatMessage({ line, api }: { line: ChatLine; api: BoardApi }) {
   return <View style={[styles.bubble, styles.bubble_user]}><Text selectable style={[styles.bubbleText, styles.userText]}>{line.text || "…"}</Text></View>;
 }
 
+const renderCopyableCodeBlock: NonNullable<RenderRules["fence"]> = (node, _children, _parent, styles, inheritedStyles) => (
+  <View key={node.key} style={copyStyles.block}>
+    <CopyChatText text={node.content} block />
+    <Text selectable style={[inheritedStyles, node.type === "fence" ? styles.fence : styles.code_block, copyStyles.blockText]}>
+      {node.content.replace(/\n$/, "")}
+    </Text>
+  </View>
+);
+
 const selectableMarkdownRules: RenderRules = {
   blockquote: (node, children, _parent, styles) => (
     <View key={node.key} style={styles._VIEW_SAFE_blockquote}>
@@ -97,8 +111,8 @@ const selectableMarkdownRules: RenderRules = {
     </View>
   ),
   textgroup: (node, children, _parent, styles) => <Text key={node.key} selectable style={styles.textgroup}>{children}</Text>,
-  code_block: (node, _children, _parent, styles, inheritedStyles) => <Text key={node.key} selectable style={[inheritedStyles, styles.code_block]}>{node.content.replace(/\n$/, "")}</Text>,
-  fence: (node, _children, _parent, styles, inheritedStyles) => <Text key={node.key} selectable style={[inheritedStyles, styles.fence]}>{node.content.replace(/\n$/, "")}</Text>,
+  code_block: renderCopyableCodeBlock,
+  fence: renderCopyableCodeBlock,
 };
 
 const threadCache = new Map<string, JsonObject>();

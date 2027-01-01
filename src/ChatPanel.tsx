@@ -3,7 +3,7 @@ import { asCodexError, compactThread, getModels, interruptTurn, loadThread, resp
 import { turnPreferences, useTurnPreferences } from "./lib/turnSettings";
 import { applyCodexEvent, createChatSession, eventRequest } from "./lib/chat";
 import { denialResult } from "./lib/approvals";
-import { MarkdownContent } from "./MarkdownContent";
+import { copyChatText, MarkdownContent } from "./MarkdownContent";
 import { invoke } from "@tauri-apps/api/core";
 import { Icon } from "./ui/Icon";
 import type { BoardThread, ChatSession, JsonValue, PendingCodexRequest, QueuedMessage, SequencedCodexEvent, TurnSettings } from "./types";
@@ -245,19 +245,7 @@ export function ChatPanel({ thread, events, queuedMessages, working, activeTurnI
   async function copyMessage(itemId: string, value: string) {
     if (!value.trim()) return;
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(value);
-      } else {
-        const textarea = document.createElement("textarea");
-        textarea.value = value;
-        textarea.setAttribute("readonly", "");
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand("copy");
-        textarea.remove();
-      }
+      await copyChatText(value);
       setCopiedItemId(itemId);
       if (copyResetTimer.current !== null) window.clearTimeout(copyResetTimer.current);
       copyResetTimer.current = window.setTimeout(() => setCopiedItemId(null), 1400);

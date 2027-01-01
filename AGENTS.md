@@ -142,7 +142,7 @@ npm run tauri dev
 npm run mobile
 # Windows release/NSIS installer
 npm run tauri build
-# Optional EAS APK build
+# EAS APK build only when a new native Android binary is required
 npm run mobile:apk
 ```
 
@@ -162,7 +162,8 @@ For mobile bundle verification, run `npx expo export --platform android` inside 
 - When the owner asks for the Windows installer, provide the NSIS `Codex Board_<version>_x64-setup.exe` path, not the app binary `codex-board.exe` path.
 - Before closing/replacing a running app, check for active turns. Do not kill active work to install an update; prefer graceful shutdown when idle.
 - Before every distributable build (Windows installer or EAS), commit and push the exact source snapshot to the configured branch first; never launch EAS from an uncommitted tree or reuse a Git ref after source changes. Verify the build is tied to the newly pushed commit.
-- Version every distributable build: use the configured EAS remote `autoIncrement` for Android/iOS build numbers, and increment the app release version for Windows installer releases when requested. Do not create tags, publish store releases or upload OTA updates unless explicitly requested.
+- Version every distributable build: use the configured EAS remote `autoIncrement` for Android/iOS build numbers, and increment the app release version for Windows installer releases when requested. Do not create tags or publish store releases unless explicitly requested.
+- Always publish an EAS OTA when releasing compatible Android changes. Do not rebuild an APK for JavaScript, TypeScript, UI, or asset changes that the installed runtime supports. Rebuild an APK only when a new native Android binary is strictly necessary, such as a native dependency, permission, SDK, or runtime change, or when there is no compatible OTA-enabled base binary. Explain the specific reason before starting an APK build. If OTA publication fails, diagnose and retry it rather than falling back to an APK.
 - Git remote: `git@github.com:federicopf/codex-board.git`. Verify the configured remote and branch rather than assuming local `main`: the local branch has also been named `codex/main`, tracking remote `main`.
 - **All commits and pushes must use direct Git from WSL, not GitHub CLI (`gh`) and not Windows Git.** Inspect the WSL checkout through `/mnt/c/...`, stage only intended files, review the diff and push the verified branch to remote `main` when requested.
 - Do not amend/rewrite history, force-push, discard user changes or create a release merely because a push was requested.

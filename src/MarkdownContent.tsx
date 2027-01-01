@@ -2,9 +2,56 @@ import ReactMarkdown from "react-markdown";
 import { invoke } from "@tauri-apps/api/core";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatCodexDirectives } from "@codex-board/protocol";
 export { formatCodexDirectives } from "@codex-board/protocol";
+
+export async function copyChatText(value: string) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(value);
+    return;
+  }
+  const field = document.createElement("textarea");
+  field.value = value;
+  field.readOnly = true;
+  field.style.cssText = "position:fixed;opacity:0";
+  document.body.appendChild(field);
+  try {
+    field.select();
+    if (!document.execCommand("copy")) throw new Error("Could not copy to clipboard.");
+  } finally {
+    field.remove();
+  }
+}
+
+function CopyableCodeBlock({ children }: { children: ReactNode }) {
+  const content = useRef<HTMLPreElement>(null);
+  const [feedback, setFeedback] = useState("");
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(""), 1800);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
+  async function copy() {
+    const text = content.current?.textContent;
+    if (!text) return;
+    try {
+      await copyChatText(text);
+      setFeedback("Copied");
+    } catch {
+      setFeedback("Copy failed");
+    }
+  }
+
+  return <div className="markdown-code-block">
+    <div className="markdown-code-actions">
+      <button type="button" onClick={() => void copy()} aria-label="Copy block">{feedback || "Copy"}</button>
+      <span className="markdown-copy-status" role="status">{feedback}</span>
+    </div>
+    <pre ref={content}>{children}</pre>
+  </div>;
+}
 
 function fileUrlPath(href: string): string | null {
   try {
@@ -116,6 +163,7 @@ export function MarkdownContent({ children }: { children: string }) {
             </a>
           ),
           img: ({ src, alt }) => <MarkdownImage src={src} alt={alt} />,
+          pre: ({ children }) => <CopyableCodeBlock>{children}</CopyableCodeBlock>,
         }}
       >
         {linkifyLocalPaths(formatCodexDirectives(children))}

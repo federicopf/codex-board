@@ -135,6 +135,12 @@ select { min-width: 180px; padding: 0 32px 0 11px; }
 .markdown-content code { padding: 2px 5px; border: 1px solid color-mix(in srgb, var(--border) 75%, transparent); border-radius: 4px; background: var(--subtle); font-size: .9em; }
 .markdown-content pre { max-width: 100%; overflow: auto; margin: 10px 0; padding: 11px 12px; border: 1px solid var(--border); border-radius: 7px; background: #17191e; color: #edf0f5; font-family: "Cascadia Code", Consolas, monospace; font-size: 10px; line-height: 1.55; white-space: pre; }
 .markdown-content pre code { padding: 0; border: 0; background: transparent; color: inherit; font-size: inherit; }
+.markdown-code-block { min-width: 0; margin: 10px 0; border: 1px solid var(--border); border-radius: 7px; background: #17191e; }
+.markdown-code-actions { display: flex; justify-content: flex-end; padding: 6px 8px 0; }
+.markdown-code-actions button { padding: 4px 8px; border: 1px solid #576070; border-radius: 5px; background: #282d37; color: #edf0f5; cursor: pointer; font-size: 12px; }
+.markdown-code-actions button:focus-visible { outline: 2px solid #aeb8ff; outline-offset: 2px; }
+.markdown-copy-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.markdown-content .markdown-code-block pre { margin: 0; border: 0; background: transparent; }
 .markdown-content table { width: 100%; margin: 10px 0; border-collapse: collapse; font-size: 11px; }
 .markdown-content th, .markdown-content td { padding: 6px 8px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
 .markdown-content th { background: var(--subtle); font-weight: 650; }
