@@ -146,6 +146,8 @@ select { min-width: 180px; padding: 0 32px 0 11px; }
 .markdown-content th { background: var(--subtle); font-weight: 650; }
 .markdown-content hr { height: 1px; margin: 16px 0; border: 0; background: var(--border); }
 .markdown-content a { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; cursor: pointer; }
+.external-link-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0; color: var(--muted); font-size: 11px; }
+.external-link-feedback button { padding: 3px 7px; border: 1px solid var(--border); border-radius: 5px; background: var(--panel); color: var(--accent); cursor: pointer; }
 .markdown-content input[type="checkbox"] { margin: 0 6px 0 -18px; accent-color: var(--accent); }
 .chat-item.user .markdown-content code { border-color: rgba(255,255,255,.22); background: rgba(0,0,0,.14); }
 .chat-item.user .markdown-content a { color: white; }

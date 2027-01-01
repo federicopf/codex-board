@@ -29,7 +29,22 @@ fn open_external_url(url: String) -> Result<(), String> {
     if lower.starts_with("file:///") {
         opener::open(url).map_err(|error| error.to_string())
     } else {
-        opener::open_browser(url).map_err(|error| error.to_string())
+        #[cfg(target_os = "windows")]
+        {
+            // Launch through Explorer so the URL reaches the user's default browser
+            // even when ShellExecute from the app process reports success without opening it.
+            if let Some(system_root) = std::env::var_os("SystemRoot") {
+                let explorer = std::path::PathBuf::from(system_root).join("explorer.exe");
+                if std::process::Command::new(explorer).arg(url).spawn().is_ok() {
+                    return Ok(());
+                }
+            }
+            opener::open_browser(url).map_err(|error| error.to_string())
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            opener::open_browser(url).map_err(|error| error.to_string())
+        }
     }
 }
 

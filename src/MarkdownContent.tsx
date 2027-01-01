@@ -119,9 +119,11 @@ function linkifyLocalPaths(source: string) {
 
 export function MarkdownContent({ children }: { children: string }) {
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [externalLink, setExternalLink] = useState<{ url: string; message: string } | null>(null);
   const openLink = (href: string | undefined) => {
     if (!href) return;
     setLinkError(null);
+    setExternalLink(null);
     if (href.startsWith("/") || /^[A-Za-z]:\\/.test(href) || href.startsWith("\\\\")) {
       void invoke("open_local_path", { path: href }).catch((error: unknown) => {
         setLinkError(error instanceof Error ? error.message : String(error));
@@ -137,7 +139,11 @@ export function MarkdownContent({ children }: { children: string }) {
       return;
     }
     if (!/^https?:\/\//i.test(href)) return;
-    void invoke("open_external_url", { url: href }).catch((error: unknown) => {
+    setExternalLink({ url: href, message: "Opening link in your browser…" });
+    void invoke("open_external_url", { url: href }).then(() => {
+      setExternalLink({ url: href, message: "Link sent to Windows. If the browser did not open, copy the link." });
+    }).catch((error: unknown) => {
+      setExternalLink({ url: href, message: "The browser could not be opened. Copy the link instead." });
       setLinkError(error instanceof Error ? error.message : String(error));
     });
   };
@@ -168,6 +174,14 @@ export function MarkdownContent({ children }: { children: string }) {
       >
         {linkifyLocalPaths(formatCodexDirectives(children))}
       </ReactMarkdown>
+      {externalLink && <div className="external-link-feedback" role="status">
+        <span>{externalLink.message}</span>
+        <button type="button" onClick={() => void copyChatText(externalLink.url).then(() => {
+          setExternalLink({ ...externalLink, message: "Link copied." });
+        }).catch((error: unknown) => {
+          setLinkError(error instanceof Error ? error.message : String(error));
+        })}>Copy link</button>
+      </div>}
       {linkError && <div className="local-path-error" role="alert">Could not open this link from Windows: {linkError}</div>}
     </div>
   );

@@ -14,6 +14,16 @@ it("opens a localhost address in the desktop browser command", () => {
   expect(invoke).toHaveBeenCalledWith("open_external_url", { url: "http://localhost:3000" });
 });
 
+it("sends an APK link to Windows and offers a copy fallback", async () => {
+  const url = "https://expo.dev/artifacts/eas/9gDE-p14b-Crzb7VQGo6RzjyTeTtASnodveDx2vJj1A.apk";
+  vi.mocked(invoke).mockResolvedValue(undefined);
+  render(<MarkdownContent>{`[Scarica l’APK 1.0.2](${url})`}</MarkdownContent>);
+  fireEvent.click(screen.getByRole("link", { name: "Scarica l’APK 1.0.2" }));
+  expect(invoke).toHaveBeenCalledWith("open_external_url", { url });
+  await waitFor(() => expect(screen.getByRole("status").textContent).toContain("copy the link"));
+  expect(screen.getByRole("button", { name: "Copy link" })).toBeTruthy();
+});
+
 it("opens a Windows file link as a local path", () => {
   vi.mocked(invoke).mockResolvedValue(undefined);
   render(<MarkdownContent>{"[Installer](file:///C:/Builds/Codex%20Board/setup.exe)"}</MarkdownContent>);
